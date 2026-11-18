@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blood Bridge | Save Lives, Donate Blood</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <!-- Loading Screen -->
+    <div class="loading-screen" id="loadingScreen">
+        <div class="loading-logo">🩸</div>
+        <div class="loading-bar"><div class="loading-fill"></div></div>
+        <p>Connecting blood donors with people in need…</p>
+    </div>
+
+    <!-- Emergency Ticker -->
+    <div class="emergency-ticker" id="emergencyTicker">
+        <span class="ticker-badge pulse-dot">🚨 URGENT</span>
+        <div class="ticker-track">
+            <div class="ticker-content" id="tickerText"></div>
+        </div>
+        <button class="ticker-close" id="closeTickerBtn" title="Dismiss">✕</button>
+    </div>
+
+    <!-- Navbar -->
+    <header id="mainHeader">
+        <nav class="navbar">
+            <a href="#home" class="logo">
+                <span class="logo-drop">🩸</span> Blood<span>Bridge</span>
+            </a>
+
+            <ul class="nav-links" id="navLinks">
+                <li><a href="#home" class="nav-link active">Home</a></li>
+                <li><a href="#availability" class="nav-link">Find Blood</a></li>
+                <li><a href="#stats-section" class="nav-link">Stats</a></li>
+                <li><a href="#about" class="nav-link">About</a></li>
+                <li><a href="#how-it-works" class="nav-link">How It Works</a></li>
+                <li><a href="#contact" class="nav-link">Contact</a></li>
+            </ul>
+
+            <div class="nav-buttons">
+                <button class="wallet-btn" id="openWalletBtn" title="View Donor Rewards">
+                    🎟️ My Pass <span class="badge-count" id="creditCountBadge">0</span>
+                </button>
+                <button class="login-btn" id="openLoginBtn" title="Sign In">
+                    <span id="loginBtnText">Login</span>
+                </button>
+                <button class="donate-btn" id="openDonateBtn">🩸 Donate Blood</button>
+                <button class="hamburger" id="hamburgerBtn" aria-label="Toggle Menu" aria-expanded="false">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="hero" id="home">
+        <div class="hero-bg-shapes">
+            <div class="shape shape-1"></div>
+            <div class="shape shape-2"></div>
+            <div class="shape shape-3"></div>
+        </div>
+        <div class="hero-content">
+            <div class="hero-badge animate-fade-up">
+                <span class="live-dot"></span> Real-time Donor Network Active
+            </div>
+            <h1 class="animate-fade-up delay-1">
+                Your Blood Can Be<br>
+                <span class="text-gradient">Someone's Hope.</span>
+            </h1>
+            <p class="hero-text animate-fade-up delay-2">
+                Blood Bridge connects voluntary donors with patients and hospitals in real time.
+                Donate once and unlock a <strong>Free Blood Assurance Credit</strong> for you or your family.
+            </p>
+            <div class="hero-buttons animate-fade-up delay-3">
+                <a href="#availability" class="primary-btn btn-lg">
+                    <span>🔍</span> Find Blood Now
+                </a>
+                <button class="secondary-btn btn-lg" id="heroDonateBtn">
+                    <span>🩸</span> Become a Donor
+                </button>
+            </div>
+            <div class="hero-stats animate-fade-up delay-4">
+                <div class="stat-item">
+                    <h3 id="donorCounter" class="count-up" data-target="10420">0</h3>
+                    <p>Active Donors</p>
+                </div>
+                <div class="stat-divider"></div>
+                <div class="stat-item">
+                    <h3 id="livesCounter" class="count-up" data-target="8900">0</h3>
+                    <p>Lives Saved</p>
+                </div>
+                <div class="stat-divider"></div>
+                <div class="stat-item">
+                    <h3 id="hospitalCounter" class="count-up" data-target="540">0</h3>
+                    <p>Partner Hospitals</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="hero-visual animate-fade-up delay-2">
+            <div class="hero-card-wrap">
+                <div class="blood-card floating">
+                    <div class="blood-drop-icon">🩸</div>
+                    <h2>Lifesaver Pass</h2>
+                    <p>Donate today &amp; earn 1 Free Blood Unit Credit + Health Perks.</p>
+                    <div class="heartbeat-bar">
+                        <svg viewBox="0 0 200 60" class="ecg-wave">
+                            <polyline points="0,30 30,30 40,5 50,55 60,30 80,30 90,10 100,50 110,30 200,30" fill="none" stroke="#e63946" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                </div>
+                <div class="floating-badge badge-o-neg">O-</div>
+                <div class="floating-badge badge-ab-pos">AB+</div>
+                <div class="floating-badge badge-b-pos">B+</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Urgency Alert Banner -->
+    <div class="urgency-banner" id="urgencyBanner">
+        <div class="urgency-inner">
+            <span class="urgency-icon">⚠️</span>
+            <strong>Critical shortage of O- blood</strong> across Delhi NCR.
+            <span class="urgency-sub">3 patients awaiting — donate or forward to a donor today.</span>
+            <button class="urgency-cta" id="urgencyDonateBtn">Donate Now</button>
+        </div>
+    </div>
+
+    <!-- Blood Type Compatibility Quick Guide -->
+    <section class="compatibility-section" id="compatibility">
+        <div class="section-heading">
+            <p>QUICK REFERENCE</p>
+            <h2>Blood Type <span>Compatibility</span></h2>
+        </div>
+        <div class="compat-grid">
+            <div class="compat-card" data-bg="O-">
+                <div class="compat-type">O-</div>
+                <div class="compat-label">Universal Donor</div>
+                <div class="compat-info">Can donate to: <strong>All blood types</strong></div>
+            </div>
+            <div class="compat-card" data-bg="O+">
+                <div class="compat-type">O+</div>
+                <div class="compat-label">Most Common</div>
+                <div class="compat-info">Receives from: O+, O-</div>
+            </div>
+            <div class="compat-card" data-bg="A+">
+                <div class="compat-type">A+</div>
+                <div class="compat-label">Common</div>
+                <div class="compat-info">Receives from: A+, A-, O+, O-</div>
+            </div>
+            <div class="compat-card" data-bg="B+">
+                <div class="compat-type">B+</div>
+                <div class="compat-label">Common</div>
+                <div class="compat-info">Receives from: B+, B-, O+, O-</div>
+            </div>
+            <div class="compat-card" data-bg="AB+">
+                <div class="compat-type">AB+</div>
+                <div class="compat-label">Universal Receiver</div>
+                <div class="compat-info">Receives from: <strong>All blood types</strong></div>
+            </div>
+            <div class="compat-card" data-bg="AB-">
+                <div class="compat-type">AB-</div>
+                <div class="compat-label">Rare</div>
+                <div class="compat-info">Receives from: A-, B-, AB-, O-</div>
+            </div>
+            <div class="compat-card" data-bg="A-">
+                <div class="compat-type">A-</div>
+                <div class="compat-label">Rare</div>
+                <div class="compat-info">Donates to: A+, A-, AB+, AB-</div>
+            </div>
+            <div class="compat-card" data-bg="B-">
+                <div class="compat-type">B-</div>
+                <div class="compat-label">Rare</div>
+                <div class="compat-info">Donates to: B+, B-, AB+, AB-</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Blood Availability & Live Search -->
+    <section class="availability" id="availability">
+        <div class="section-heading">
+            <p>LIVE INVENTORY &amp; DONOR DIRECTORY</p>
+            <h2>Find Blood <span>Near You</span></h2>
+            <p>Filter available blood units across partner blood banks and verified donors in real time.</p>
+        </div>
+
+        <div class="search-box">
+            <div class="input-group">
+                <label for="searchBloodGroup">🩸 Blood Group</label>
+                <select id="searchBloodGroup">
+                    <option value="ALL">All Blood Groups</option>
+                    <option value="A+">A+</option>
+                    <option value="A-">A-</option>
+                    <option value="B+">B+</option>
+                    <option value="B-">B-</option>
+                    <option value="AB+">AB+</option>
+                    <option value="AB-">AB-</option>
+                    <option value="O+">O+</option>
+                    <option value="O-">O-</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label for="searchLocation">📍 Location / City</label>
+                <input type="text" id="searchLocation" placeholder="e.g. Delhi, Mumbai, Bangalore..." autocomplete="off">
+                <div class="location-suggestions" id="locationSuggestions"></div>
+            </div>
+
+            <div class="input-group">
+                <label for="searchType">🏷️ Source Type</label>
+                <select id="searchType">
+                    <option value="ALL">All Sources</option>
+                    <option value="Blood Bank">Blood Banks</option>
+                    <option value="Hospital">Hospitals</option>
+                    <option value="Donor">Individual Donors</option>
+                </select>
+            </div>
+
+            <div class="search-actions">
+                <button class="search-btn" id="searchBloodBtn">
+                    <span class="btn-icon">🔍</span> Search
+                </button>
+                <button class="reset-btn" id="resetSearchBtn" title="Reset Filters">↺ Reset</button>
+            </div>
+        </div>
+
+        <!-- Filter chips -->
+        <div class="filter-chips" id="filterChips"></div>
+
+        <!-- Sort bar -->
+        <div class="sort-bar" id="sortBar" style="display:none;">
+            <span class="result-count" id="resultCount">Showing all results</span>
+            <div class="sort-controls">
+                <label for="sortSelect">Sort by:</label>
+                <select id="sortSelect">
+                    <option value="default">Default</option>
+                    <option value="units-desc">Units: High → Low</option>
+                    <option value="units-asc">Units: Low → High</option>
+                    <option value="name-asc">Name: A → Z</option>
+                    <option value="distance-asc">Distance: Nearest</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Dynamic Search Results Grid -->
+        <div class="results-container" id="searchResults">
+            <!-- Populated dynamically by app.js -->
+        </div>
+
+        <!-- Pagination -->
+        <div class="pagination" id="pagination"></div>
+    </section>
+
+    <!-- Live Stats Section -->
+    <section class="stats-section" id="stats-section">
+        <div class="stats-inner">
+            <div class="stat-block">
+                <div class="stat-icon">🩸</div>
+                <div class="stat-num" data-target="10420" id="stat1">0</div>
+                <div class="stat-label">Registered Donors</div>
+            </div>
+            <div class="stat-block">
+                <div class="stat-icon">🏥</div>
+                <div class="stat-num" data-target="540" id="stat2">0</div>
+                <div class="stat-label">Partner Hospitals</div>
+            </div>
+            <div class="stat-block">
+                <div class="stat-icon">❤️</div>
+                <div class="stat-num" data-target="8900" id="stat3">0</div>
+                <div class="stat-label">Lives Saved</div>
+            </div>
+            <div class="stat-block">
+                <div class="stat-icon">🗺️</div>
+                <div class="stat-num" data-target="28" id="stat4">0</div>
+                <div class="stat-label">States Covered</div>
+            </div>
+            <div class="stat-block">
+                <div class="stat-icon">🎟️</div>
+                <div class="stat-num" data-target="3200" id="stat5">0</div>
+                <div class="stat-label">Passes Issued Today</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- About -->
+    <section class="about" id="about">
+        <div class="about-image">
+            <div class="about-card">
+                <span>🫶</span>
+                <h3>One Donation</h3>
+                <p>Saves up to 3 lives &amp; protects your family with free assurance.</p>
+            </div>
+            <div class="about-badge-float">✓ Verified &amp; Trusted</div>
+        </div>
+
+        <div class="about-content">
+            <p class="section-label">ABOUT BLOOD BRIDGE</p>
+            <h2>
+                Connecting People.<br>
+                <span>Rewarding Generosity.</span>
+            </h2>
+            <p>
+                Blood Bridge makes blood donation transparent, fast, and rewarding.
+                Every verified donation grants you a digital Assurance Voucher redeemable for
+                a free unit of blood when you or a loved one needs it most.
+            </p>
+
+            <ul class="feature-list">
+                <li>
+                    <span class="feature-icon">⚡</span>
+                    <div>
+                        <strong>Instant Blood Availability Search</strong>
+                        <p>Real-time inventory across all partner banks &amp; donors</p>
+                    </div>
+                </li>
+                <li>
+                    <span class="feature-icon">🎟️</span>
+                    <div>
+                        <strong>1 Free Blood Unit Assurance Credit</strong>
+                        <p>Per donation — redeemable for yourself or your family</p>
+                    </div>
+                </li>
+                <li>
+                    <span class="feature-icon">🩺</span>
+                    <div>
+                        <strong>Complimentary Health Checkup Vouchers</strong>
+                        <p>Free CBC + hemoglobin test at partner labs</p>
+                    </div>
+                </li>
+                <li>
+                    <span class="feature-icon">🚑</span>
+                    <div>
+                        <strong>Direct Priority Hospital Dispatch</strong>
+                        <p>Blood delivered within 90 minutes in emergencies</p>
+                    </div>
+                </li>
+            </ul>
+
+            <div class="about-actions">
+                <button class="primary-btn" id="aboutRequestBtn">🚨 Request Emergency Blood</button>
+                <a href="#how-it-works" class="secondary-btn">Learn How It Works →</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Testimonials -->
+    <section class="testimonials" id="testimonials">
+        <div class="section-heading">
+            <p>DONOR STORIES</p>
+            <h2>Lives Changed by <span>Blood Bridge</span></h2>
+        </div>
+        <div class="testimonial-track" id="testimonialTrack">
+            <div class="testimonial-card">
+                <div class="testi-quote">"</div>
+                <p>My father needed 4 units of O+ urgently after surgery. Blood Bridge found a donor within 20 minutes. It truly saved his life.</p>
+                <div class="testi-author">
+                    <div class="testi-avatar">P</div>
+                    <div>
+                        <strong>Priya Kapoor</strong>
+                        <span>Patient's Family, Delhi</span>
+                    </div>
+                </div>
+                <div class="testi-stars">★★★★★</div>
+            </div>
+            <div class="testimonial-card">
+                <div class="testi-quote">"</div>
+                <p>I donated blood and got a free health checkup and assurance pass instantly. The whole process was smooth and rewarding!</p>
+                <div class="testi-author">
+                    <div class="testi-avatar">R</div>
+                    <div>
+                        <strong>Rahul Mehta</strong>
+                        <span>Verified Donor, Mumbai</span>
+                    </div>
+                </div>
+                <div class="testi-stars">★★★★★</div>
+            </div>
+            <div class="testimonial-card">
+                <div class="testi-quote">"</div>
+                <p>As a hospital, Blood Bridge has cut our blood procurement time by 60%. The live inventory is a game changer for emergencies.</p>
+                <div class="testi-author">
+                    <div class="testi-avatar">D</div>
+                    <div>
+                        <strong>Dr. Anjali Sharma</strong>
+                        <span>Apollo Hospital, Bangalore</span>
+                    </div>
+                </div>
+                <div class="testi-stars">★★★★★</div>
+            </div>
+            <div class="testimonial-card">
+                <div class="testi-quote">"</div>
+                <p>I was skeptical at first, but the voucher redemption process was flawless. Used my pass for my mother's surgery — zero cost!</p>
+                <div class="testi-author">
+                    <div class="testi-avatar">S</div>
+                    <div>
+                        <strong>Suresh Nair</strong>
+                        <span>Donor &amp; Pass Redeemer, Pune</span>
+                    </div>
+                </div>
+                <div class="testi-stars">★★★★★</div>
+            </div>
+        </div>
+        <div class="testi-dots" id="testiDots"></div>
+    </section>
+
+    <!-- How It Works -->
+    <section class="how-it-works" id="how-it-works">
+        <div class="section-heading">
+            <p>HOW IT WORKS</p>
+            <h2>Help Someone in <span>3 Simple Steps</span></h2>
+        </div>
+
+        <div class="steps">
+            <div class="step-card" data-step="1">
+                <div class="step-number">01</div>
+                <div class="step-icon">📝</div>
+                <h3>Register &amp; Donate</h3>
+                <p>Complete your donor profile or log a recent blood donation at any partner center. Takes less than 2 minutes.</p>
+                <a href="#" class="step-link" id="step1Btn">Get Started →</a>
+            </div>
+
+            <div class="step-connector">→</div>
+
+            <div class="step-card" data-step="2">
+                <div class="step-number">02</div>
+                <div class="step-icon">🎟️</div>
+                <h3>Unlock Assurance Pass</h3>
+                <p>Instantly receive a digital voucher for 1 Free Blood Unit + pharmacy health perks, valid across 540+ hospitals.</p>
+                <span class="step-tag">Instant</span>
+            </div>
+
+            <div class="step-connector">→</div>
+
+            <div class="step-card" data-step="3">
+                <div class="step-number">03</div>
+                <div class="step-icon">❤️</div>
+                <h3>Save &amp; Stay Protected</h3>
+                <p>Redeem your credit anytime during a medical emergency with zero processing fees. Valid for 2 years.</p>
+                <span class="step-tag">Zero Cost</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section class="faq-section" id="faq">
+        <div class="section-heading">
+            <p>FREQUENTLY ASKED</p>
+            <h2>Got <span>Questions?</span></h2>
+        </div>
+        <div class="faq-list" id="faqList">
+            <div class="faq-item">
+                <button class="faq-question">Who is eligible to donate blood? <span class="faq-arrow">▾</span></button>
+                <div class="faq-answer">Anyone aged 18–65, weighing over 50 kg, in good health, with hemoglobin ≥ 12.5 g/dL. You must wait 56 days between donations.</div>
+            </div>
+            <div class="faq-item">
+                <button class="faq-question">How does the Free Blood Assurance Pass work? <span class="faq-arrow">▾</span></button>
+                <div class="faq-answer">When you donate blood, you receive a unique voucher code worth 1 free unit of blood. Present this code at any of our 540+ partner hospitals to receive 1 unit at no charge.</div>
+            </div>
+            <div class="faq-item">
+                <button class="faq-question">How long is the voucher valid? <span class="faq-arrow">▾</span></button>
+                <div class="faq-answer">Your Blood Assurance Pass is valid for 2 years from the date of issue. You will receive a reminder 30 days before expiry.</div>
+            </div>
+            <div class="faq-item">
+                <button class="faq-question">Can I transfer my pass to a family member? <span class="faq-arrow">▾</span></button>
+                <div class="faq-answer">Yes! Your pass covers you and any immediate family member (spouse, children, parents, siblings). Simply present the code at the hospital with your ID.</div>
+            </div>
+            <div class="faq-item">
+                <button class="faq-question">Is my data safe on Blood Bridge? <span class="faq-arrow">▾</span></button>
+                <div class="faq-answer">Absolutely. All donor and patient data is encrypted and stored securely. We never share personal information with third parties without consent.</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="cta" id="cta">
+        <div class="cta-bg-shape"></div>
+        <div class="cta-content">
+            <div class="cta-badge">🩸 Join 10,000+ Lifesavers</div>
+            <h2>Ready to Make a Difference?</h2>
+            <p>Donate blood today and claim your Free Blood Assurance Pass immediately. No cost. No waiting.</p>
+        </div>
+
+        <div class="cta-buttons">
+            <button class="white-btn" id="ctaDonateBtn">🩸 Donate &amp; Claim Pass</button>
+            <button class="outline-btn" id="ctaRequestBtn">🚨 Request Blood</button>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer id="contact">
+        <div class="footer-container">
+            <div class="footer-about">
+                <div class="logo footer-logo">
+                    <span>🩸</span> Blood<span>Bridge</span>
+                </div>
+                <p>
+                    Connecting blood donors with people in need.
+                    Together, we save lives and protect families across India.
+                </p>
+                <div class="social-links">
+                    <a href="#" class="social-link" title="Facebook">📘</a>
+                    <a href="#" class="social-link" title="Instagram">📸</a>
+                    <a href="#" class="social-link" title="Twitter">🐦</a>
+                    <a href="#" class="social-link" title="WhatsApp">💬</a>
+                </div>
+            </div>
+
+            <div class="footer-links">
+                <h3>Quick Links</h3>
+                <a href="#home">Home</a>
+                <a href="#availability">Find Blood</a>
+                <a href="#about">About</a>
+                <a href="#how-it-works">How It Works</a>
+                <a href="#faq">FAQ</a>
+            </div>
+
+            <div class="footer-links">
+                <h3>Actions</h3>
+                <a href="#" id="footerDonateLink">🩸 Become a Donor</a>
+                <a href="#" id="footerRequestLink">🚨 Request Blood</a>
+                <a href="#" id="footerWalletLink">🎟️ Check My Rewards</a>
+                <a href="#" id="footerLoginLink">👤 Login / Register</a>
+            </div>
+
+            <div class="footer-links">
+                <h3>Contact Us</h3>
+                <p>📧 support@bloodbridge.org</p>
+                <p>📞 +91 1800-123-4567</p>
+                <p>📍 New Delhi, India</p>
+                <p>🕐 24/7 Emergency: <strong style="color:#e63946;">1800-BLOOD</strong></p>
+            </div>
+        </div>
+
+        <div class="footer-bottom">
+            <p>© 2026 Blood Bridge. All Rights Reserved. | Made with ❤️ to save lives</p>
+            <p class="footer-disclaimer">Blood Bridge is a voluntary donor-matching platform. Not a substitute for professional medical advice.</p>
+        </div>
+    </footer>
+
+    <!-- ==========================================
+         MODALS & POP-UPS
+    =========================================== -->
+
+    <!-- 1. Donate Blood / Log Donation Modal -->
+    <div class="modal-overlay" id="donateModal" role="dialog" aria-modal="true" aria-labelledby="donateModalTitle">
+        <div class="modal-box">
+            <button class="close-modal" data-close="donateModal" aria-label="Close">✕</button>
+            <div class="modal-header">
+                <span class="modal-tag">🎟️ EARN 1 FREE BLOOD ASSURANCE CREDIT</span>
+                <h2 id="donateModalTitle">Register / Log Blood Donation</h2>
+                <p>Fill in your details to register as a donor or log today's donation.</p>
+            </div>
+
+            <!-- Progress Steps -->
+            <div class="form-steps">
+                <div class="form-step active" data-step="1">
+                    <div class="step-dot">1</div><span>Details</span>
+                </div>
+                <div class="step-line"></div>
+                <div class="form-step" data-step="2">
+                    <div class="step-dot">2</div><span>Health</span>
+                </div>
+                <div class="step-line"></div>
+                <div class="form-step" data-step="3">
+                    <div class="step-dot">3</div><span>Confirm</span>
+                </div>
+            </div>
+
+            <form id="donateForm" class="modal-form" novalidate>
+                <!-- Step 1: Personal Details -->
+                <div class="form-page active" id="donateStep1">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="donorName">Full Name *</label>
+                            <input type="text" id="donorName" required placeholder="Enter your full name" autocomplete="name">
+                            <span class="field-error" id="donorNameErr"></span>
+                        </div>
+                        <div class="form-group">
+                            <label for="donorBloodGroup">Blood Group *</label>
+                            <select id="donorBloodGroup" required>
+                                <option value="">Select blood group</option>
+                                <option value="A+">A+</option>
+                                <option value="A-">A-</option>
+                                <option value="B+">B+</option>
+                                <option value="B-">B-</option>
+                                <option value="AB+">AB+</option>
+                                <option value="AB-">AB-</option>
+                                <option value="O+">O+</option>
+                                <option value="O-">O-</option>
+                            </select>
+                            <span class="field-error" id="donorBGErr"></span>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="donorCity">City / Location *</label>
+                            <input type="text" id="donorCity" required placeholder="e.g. Delhi, Mumbai">
+                            <span class="field-error" id="donorCityErr"></span>
+                        </div>
+                        <div class="form-group">
+                            <label for="donorPhone">Phone Number *</label>
+                            <input type="tel" id="donorPhone" required placeholder="+91 98765 43210" pattern="[0-9+\s\-]{10,15}">
+                            <span class="field-error" id="donorPhoneErr"></span>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="donorEmail">Email Address</label>
+                        <input type="email" id="donorEmail" placeholder="your@email.com (for voucher delivery)">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="donationType">Donation Status *</label>
+                        <select id="donationType" required>
+                            <option value="completed">✅ I Donated Blood Today (Unlock Reward Immediately)</option>
+                            <option value="pledge">📌 Register as Available Voluntary Donor</option>
+                            <option value="camp">🏕️ Donating at an Upcoming Camp</option>
+                        </select>
+                    </div>
+
+                    <div id="campDateGroup" class="form-group" style="display:none;">
+                        <label for="campDate">Scheduled Donation Date</label>
+                        <input type="date" id="campDate">
+                    </div>
+
+                    <div class="form-nav">
+                        <button type="button" class="primary-btn" id="donateStep1Next">Next: Health Check →</button>
+                    </div>
+                </div>
+
+                <!-- Step 2: Health Eligibility -->
+                <div class="form-page" id="donateStep2">
+                    <div class="eligibility-checks">
+                        <h3 class="elig-title">🩺 Eligibility Confirmation</h3>
+                        <label class="check-item">
+                            <input type="checkbox" id="check1" required>
+                            <span>I am between 18 and 65 years of age</span>
+                        </label>
+                        <label class="check-item">
+                            <input type="checkbox" id="check2" required>
+                            <span>I weigh more than 50 kg</span>
+                        </label>
+                        <label class="check-item">
+                            <input type="checkbox" id="check3" required>
+                            <span>I am in good health and have no active infections</span>
+                        </label>
+                        <label class="check-item">
+                            <input type="checkbox" id="check4">
+                            <span>I have not donated blood in the last 56 days</span>
+                        </label>
+                        <label class="check-item">
+                            <input type="checkbox" id="check5">
+                            <span>I have not taken antibiotics or aspirin in the last 48 hours</span>
+                        </label>
+                    </div>
+                    <div class="elig-note">
+                        <span>ℹ️</span> Items 1–3 are required. Items 4–5 are for your information.
+                    </div>
+                    <span class="field-error" id="eligErr"></span>
+                    <div class="form-nav">
+                        <button type="button" class="secondary-btn" id="donateStep2Back">← Back</button>
+                        <button type="button" class="primary-btn" id="donateStep2Next">Next: Review →</button>
+                    </div>
+                </div>
+
+                <!-- Step 3: Review & Submit -->
+                <div class="form-page" id="donateStep3">
+                    <div class="review-card" id="donationReview"></div>
+                    <div class="form-group">
+                        <label for="donorNote">Any Note / Special Info (Optional)</label>
+                        <textarea id="donorNote" rows="2" placeholder="e.g. Available on weekends, prefer morning slots…" style="width:100%; padding:10px; border:1px solid #ddd; border-radius:8px; font-family:inherit; font-size:14px; resize:vertical;"></textarea>
+                    </div>
+                    <div class="form-nav">
+                        <button type="button" class="secondary-btn" id="donateStep3Back">← Back</button>
+                        <button type="submit" class="primary-btn full-width" id="donateSubmitBtn">
+                            🩸 Submit &amp; Unlock Reward
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. CELEBRATORY REWARD & FREE BLOOD ASSURANCE POP-UP -->
+    <div class="modal-overlay" id="rewardModal" role="dialog" aria-modal="true" aria-labelledby="rewardModalTitle">
+        <div class="modal-box reward-modal-box">
+            <button class="close-modal" data-close="rewardModal" aria-label="Close">✕</button>
+
+            <div class="confetti-wrapper" id="confettiWrapper"></div>
+
+            <div class="reward-badge pulse">🎉 LIFESAVER REWARD UNLOCKED!</div>
+            <h2 id="rewardModalTitle">Thank You, <span id="rewardDonorName">Hero</span>!</h2>
+            <p class="reward-subtitle">Your generosity just saved lives. Here is your official Blood Assurance Pass:</p>
+
+            <div class="voucher-card" id="voucherCardEl">
+                <div class="voucher-top">
+                    <span>🩸 BLOOD BRIDGE ASSURANCE PASS</span>
+                    <span class="voucher-status">ACTIVE</span>
+                </div>
+                <div class="voucher-body">
+                    <h3>1 FREE UNIT OF BLOOD</h3>
+                    <p>Valid for Donor or Immediate Family Member at any Partner Blood Bank</p>
+                    <div class="voucher-code-box">
+                        <span>VOUCHER CODE:</span>
+                        <strong id="generatedVoucherCode">BB-FREE-9482</strong>
+                        <button class="copy-inline-btn" id="copyInlineBtn" title="Copy code">📋</button>
+                    </div>
+                    <div class="voucher-expiry" id="voucherExpiry"></div>
+                </div>
+                <div class="voucher-perks">
+                    <div>🩺 Free Complete Blood Count (CBC) Checkup</div>
+                    <div>💊 20% Off Partner Pharmacy &amp; Iron Supplements</div>
+                    <div>📱 Priority SMS alerts for blood camps near you</div>
+                </div>
+            </div>
+
+            <div class="reward-actions">
+                <button class="primary-btn" id="copyVoucherBtn">📋 Copy Voucher Code</button>
+                <button class="secondary-btn" id="shareVoucherBtn">📤 Share</button>
+                <button class="outline-dark-btn" data-close="rewardModal">View in My Pass</button>
+            </div>
+
+            <p class="reward-note">💡 This pass has been saved to your wallet automatically.</p>
+        </div>
+    </div>
+
+    <!-- 3. Request Blood Modal -->
+    <div class="modal-overlay" id="requestModal" role="dialog" aria-modal="true" aria-labelledby="requestModalTitle">
+        <div class="modal-box">
+            <button class="close-modal" data-close="requestModal" aria-label="Close">✕</button>
+            <div class="modal-header">
+                <span class="modal-tag emergency-tag">🚨 24/7 EMERGENCY DISPATCH</span>
+                <h2 id="requestModalTitle">Request Blood Unit</h2>
+                <p>Submit a blood requirement or redeem your Free Blood Assurance Voucher.</p>
+            </div>
+
+            <div class="urgency-selector">
+                <label class="urgency-opt">
+                    <input type="radio" name="urgency" value="critical" id="urgCritical">
+                    <span class="urgency-pill critical">🚨 Critical (< 2hrs)</span>
+                </label>
+                <label class="urgency-opt">
+                    <input type="radio" name="urgency" value="urgent" id="urgUrgent" checked>
+                    <span class="urgency-pill urgent">⚠️ Urgent (< 24hrs)</span>
+                </label>
+                <label class="urgency-opt">
+                    <input type="radio" name="urgency" value="planned" id="urgPlanned">
+                    <span class="urgency-pill planned">📅 Planned Surgery</span>
+                </label>
+            </div>
+
+            <form id="requestForm" class="modal-form" novalidate>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="patientName">Patient Name *</label>
+                        <input type="text" id="patientName" required placeholder="Patient full name">
+                        <span class="field-error" id="patNameErr"></span>
+                    </div>
+                    <div class="form-group">
+                        <label for="reqBloodGroup">Required Blood Group *</label>
+                        <select id="reqBloodGroup" required>
+                            <option value="">Select</option>
+                            <option value="A+">A+</option>
+                            <option value="A-">A-</option>
+                            <option value="B+">B+</option>
+                            <option value="B-">B-</option>
+                            <option value="AB+">AB+</option>
+                            <option value="AB-">AB-</option>
+                            <option value="O+">O+</option>
+                            <option value="O-">O-</option>
+                        </select>
+                        <span class="field-error" id="reqBGErr"></span>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="reqHospital">Hospital &amp; City *</label>
+                        <input type="text" id="reqHospital" required placeholder="Hospital name &amp; city">
+                        <span class="field-error" id="reqHospErr"></span>
+                    </div>
+                    <div class="form-group">
+                        <label for="reqUnits">Units Needed *</label>
+                        <input type="number" id="reqUnits" min="1" max="10" value="1" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="reqContactPhone">Contact Number *</label>
+                    <input type="tel" id="reqContactPhone" required placeholder="+91 98765 43210">
+                    <span class="field-error" id="reqPhoneErr"></span>
+                </div>
+
+                <div class="voucher-redeem-section">
+                    <div class="redeem-header">
+                        <span>🎟️ Redeem Free Blood Assurance Code</span>
+                        <span class="optional-tag">Optional</span>
+                    </div>
+                    <div class="redeem-input-wrap">
+                        <input type="text" id="redeemVoucherInput" placeholder="Enter code e.g. BB-FREE-XXXX">
+                        <button type="button" class="verify-btn" id="verifyVoucherBtn">Verify</button>
+                    </div>
+                    <small class="helper-text" id="voucherHint">Have a Donor Pass? Enter your code to waive unit charges.</small>
+                </div>
+
+                <button type="submit" class="primary-btn full-width" id="reqSubmitBtn">
+                    🚨 Submit Blood Request
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 4. Donor Wallet / My Pass Modal -->
+    <div class="modal-overlay" id="walletModal" role="dialog" aria-modal="true" aria-labelledby="walletModalTitle">
+        <div class="modal-box wallet-modal-box">
+            <button class="close-modal" data-close="walletModal" aria-label="Close">✕</button>
+            <div class="modal-header">
+                <span class="modal-tag">🎟️ DONOR REWARDS WALLET</span>
+                <h2 id="walletModalTitle">Your Blood Assurance Credits</h2>
+                <p>Manage your earned free blood unit passes and partner health perks.</p>
+            </div>
+
+            <div class="wallet-summary" id="walletSummary"></div>
+
+            <div class="wallet-tabs">
+                <button class="wallet-tab active" data-tab="active">Active Passes</button>
+                <button class="wallet-tab" data-tab="redeemed">Redeemed</button>
+                <button class="wallet-tab" data-tab="all">All</button>
+            </div>
+
+            <div id="walletContent" class="wallet-list">
+                <!-- Populated dynamically by app.js -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. Login / Register Modal -->
+    <div class="modal-overlay" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
+        <div class="modal-box small-modal">
+            <button class="close-modal" data-close="loginModal" aria-label="Close">✕</button>
+
+            <div class="auth-tabs">
+                <button class="auth-tab active" id="tabLogin">Login</button>
+                <button class="auth-tab" id="tabRegister">Register</button>
+            </div>
+
+            <!-- Login Form -->
+            <div id="loginFormWrap">
+                <div class="modal-header">
+                    <h2 id="loginModalTitle">Welcome Back</h2>
+                    <p>Sign in to access your donor profile and passes.</p>
+                </div>
+                <form id="loginForm" class="modal-form" novalidate>
+                    <div class="form-group">
+                        <label for="loginRole">Role</label>
+                        <select id="loginRole">
+                            <option value="Donor">🩸 Voluntary Donor</option>
+                            <option value="Hospital">🏥 Hospital / Blood Bank</option>
+                            <option value="Requester">👤 Patient / Requester</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="loginEmail">Email Address *</label>
+                        <input type="email" id="loginEmail" required placeholder="you@example.com">
+                        <span class="field-error" id="loginEmailErr"></span>
+                    </div>
+                    <div class="form-group password-wrap">
+                        <label for="loginPassword">Password *</label>
+                        <input type="password" id="loginPassword" required placeholder="••••••••">
+                        <button type="button" class="toggle-pw" id="toggleLoginPw">👁</button>
+                    </div>
+                    <div class="form-row-inline">
+                        <label class="remember-me">
+                            <input type="checkbox" id="rememberMe"> Remember me
+                        </label>
+                        <a href="#" class="forgot-link">Forgot password?</a>
+                    </div>
+                    <button type="submit" class="primary-btn full-width">Login to Dashboard</button>
+                </form>
+            </div>
+
+            <!-- Register Form -->
+            <div id="registerFormWrap" style="display:none;">
+                <div class="modal-header">
+                    <h2>Create Account</h2>
+                    <p>Join 10,000+ donors saving lives every day.</p>
+                </div>
+                <form id="registerForm" class="modal-form" novalidate>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="regName">Full Name *</label>
+                            <input type="text" id="regName" required placeholder="Your full name">
+                        </div>
+                        <div class="form-group">
+                            <label for="regBloodGroup">Blood Group *</label>
+                            <select id="regBloodGroup" required>
+                                <option value="">Select</option>
+                                <option value="A+">A+</option>
+                                <option value="A-">A-</option>
+                                <option value="B+">B+</option>
+                                <option value="B-">B-</option>
+                                <option value="AB+">AB+</option>
+                                <option value="AB-">AB-</option>
+                                <option value="O+">O+</option>
+                                <option value="O-">O-</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="regEmail">Email Address *</label>
+                        <input type="email" id="regEmail" required placeholder="you@example.com">
+                    </div>
+                    <div class="form-group password-wrap">
+                        <label for="regPassword">Password *</label>
+                        <input type="password" id="regPassword" required placeholder="Min 8 characters">
+                        <button type="button" class="toggle-pw" id="toggleRegPw">👁</button>
+                    </div>
+                    <div class="password-strength" id="pwStrength">
+                        <div class="pw-bar"><div id="pwFill"></div></div>
+                        <span id="pwLabel"></span>
+                    </div>
+                    <button type="submit" class="primary-btn full-width">Create My Account</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. Blood Request Confirmation Modal -->
+    <div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+        <div class="modal-box small-modal text-center">
+            <div class="confirm-icon">✅</div>
+            <h2 id="confirmModalTitle">Request Submitted!</h2>
+            <p id="confirmModalMsg" class="confirm-msg"></p>
+            <div class="confirm-steps">
+                <div class="confirm-step">
+                    <span>1</span>
+                    <p>Request logged &amp; dispatched to nearest donors</p>
+                </div>
+                <div class="confirm-step">
+                    <span>2</span>
+                    <p>You will receive a call within <strong>15 minutes</strong></p>
+                </div>
+                <div class="confirm-step">
+                    <span>3</span>
+                    <p>Blood dispatched within <strong>90 minutes</strong> for critical cases</p>
+                </div>
+            </div>
+            <button class="primary-btn full-width" data-close="confirmModal">Done</button>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <!-- Back to Top Button -->
+    <button class="back-to-top" id="backToTop" title="Back to top" aria-label="Back to top">↑</button>
+
+    <!-- Dark Mode Toggle -->
+    <button class="dark-mode-toggle" id="darkModeToggle" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>
+
+    <script src="app.js"></script>
+</body>
+</html>
