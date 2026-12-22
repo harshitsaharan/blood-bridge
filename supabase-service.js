@@ -323,8 +323,26 @@
         return data;
     }
 
+    async function getAuthProviderSettings() {
+        const cfg = global.BLOOD_BRIDGE_CONFIG || {};
+        if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || typeof fetch !== 'function') return null;
+        try {
+            const res = await fetch(`${cfg.SUPABASE_URL}/auth/v1/settings`, {
+                headers: { apikey: cfg.SUPABASE_ANON_KEY }
+            });
+            if (!res.ok) return null;
+            return await res.json();
+        } catch (e) {
+            return null;
+        }
+    }
+
     async function signInWithGoogle() {
         if (!state.client) throw new Error('Supabase is not configured. Add your project URL & anon key in Cloud Config.');
+        const settings = await getAuthProviderSettings();
+        if (settings?.external && settings.external.google === false) {
+            throw new Error('Google OAuth is disabled in Supabase (Auth → Providers → Google). Use Email/Password or enable Google in Supabase Dashboard.');
+        }
         const redirectTo = `${global.location.origin}${global.location.pathname}`;
         const { data, error } = await state.client.auth.signInWithOAuth({
             provider: 'google',
@@ -336,6 +354,10 @@
 
     async function sendPhoneOtp(phone) {
         if (!state.client) throw new Error('Supabase is not configured.');
+        const settings = await getAuthProviderSettings();
+        if (settings?.external && settings.external.phone === false) {
+            throw new Error('Phone OTP is disabled in Supabase (Auth → Providers → Phone). Use Email/Password or configure an SMS provider.');
+        }
         const { data, error } = await state.client.auth.signInWithOtp({ phone });
         if (error) throw error;
         return data;
