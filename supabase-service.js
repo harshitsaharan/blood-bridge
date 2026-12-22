@@ -1,0 +1,806 @@
+// ============================================================
+// BLOOD BRIDGE — SHARED SUPABASE, GEO, SECURITY & PWA SERVICE
+// ============================================================
+'use strict';
+
+(function (global) {
+    const ELIGIBILITY_DAYS = 56;
+    const MS_PER_DAY = 86400000;
+
+    // Known Indian city coordinates for fallback distance when browser geolocation is active
+    const CITY_COORDS = {
+        delhi:      { lat: 28.6139, lng: 77.2090 },
+        'new delhi':{ lat: 28.6139, lng: 77.2090 },
+        ghaziabad:  { lat: 28.6692, lng: 77.4538 },
+        noida:      { lat: 28.5355, lng: 77.3910 },
+        mumbai:     { lat: 19.0760, lng: 72.8777 },
+        bangalore:  { lat: 12.9716, lng: 77.5946 },
+        bengaluru:  { lat: 12.9716, lng: 77.5946 },
+        pune:       { lat: 18.5204, lng: 73.8567 },
+        chennai:    { lat: 13.0827, lng: 80.2707 },
+        hyderabad:  { lat: 17.3850, lng: 78.4867 },
+        kolkata:    { lat: 22.5726, lng: 88.3639 },
+        jaipur:     { lat: 26.9124, lng: 75.7873 },
+        ahmedabad:  { lat: 23.0225, lng: 72.5714 },
+        lucknow:    { lat: 26.8467, lng: 80.9462 },
+        chandigarh: { lat: 30.7333, lng: 76.7794 }
+    };
+
+    const state = {
+        client: null,
+        session: null,
+        user: null,
+        profile: null,
+        userCoords: null,
+        realtimeChannels: [],
+        listeners: new Set()
+    };
+
+    // --------------------------------------------------------
+    // 1. XSS ESCAPING & SANITIZATION
+    // --------------------------------------------------------
+    function escapeHtml(value) {
+        if (value === null || value === undefined) return '';
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
+            .replace(/`/g, '&#96;');
+    }
+
+    function sanitizeTel(phone) {
+        if (!phone) return '';
+        return String(phone).replace(/[^0-9+\-()\s]/g, '').trim();
+    }
+
+    // --------------------------------------------------------
+    // 2. GEOLOCATION & HAVERSINE DISTANCE
+    // --------------------------------------------------------
+    function toRad(deg) {
+        return (deg * Math.PI) / 180;
+    }
+
+    function haversineKm(lat1, lng1, lat2, lng2) {
+        if (
+            typeof lat1 !== 'number' || typeof lng1 !== 'number' ||
+            typeof lat2 !== 'number' || typeof lng2 !== 'number' ||
+            Number.isNaN(lat1) || Number.isNaN(lng1) || Number.isNaN(lat2) || Number.isNaN(lng2)
+        ) {
+            return null;
+        }
+        const R = 6371;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a =
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return Math.round(R * c * 10) / 10;
+    }
+
+    function getFallbackCityCoords(city) {
+        if (!city) return null;
+        const key = String(city).trim().toLowerCase();
+        return CITY_COORDS[key] || null;
+    }
+
+    function computeItemDistance(item) {
+        if (!state.userCoords) return { km: null, label: 'Enable GPS' };
+        let targetLat = typeof item.lat === 'number' ? item.lat : null;
+        let targetLng = typeof item.lng === 'number' ? item.lng : null;
+
+        if (targetLat === null || targetLng === null) {
+            const cityFallback = getFallbackCityCoords(item.city);
+            if (cityFallback) {
+                targetLat = cityFallback.lat;
+                targetLng = cityFallback.lng;
+            }
+        }
+        if (targetLat === null || targetLng === null) {
+            return { km: null, label: item.city || 'Location N/A' };
+        }
+        const km = haversineKm(state.userCoords.lat, state.userCoords.lng, targetLat, targetLng);
+        if (km === null) return { km: null, label: 'Location N/A' };
+        return { km, label: `${km.toFixed(1)} km` };
+    }
+
+    function requestUserLocation() {
+        return new Promise((resolve, reject) => {
+            if (!('geolocation' in navigator)) {
+                reject(new Error('Geolocation is not supported by your browser.'));
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    state.userCoords = {
+                        lat: pos.coords.latitude,
+                        lng: pos.coords.longitude
+                    };
+                    try {
+                        localStorage.setItem('bb_last_coords', JSON.stringify(state.userCoords));
+                    } catch (e) {}
+                    resolve(state.userCoords);
+                },
+                (err) => reject(err),
+                { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+            );
+        });
+    }
+
+    // Restore cached coords (if any) without prompting
+    try {
+        const cachedCoords = JSON.parse(localStorage.getItem('bb_last_coords') || 'null');
+        if (cachedCoords && typeof cachedCoords.lat === 'number' && typeof cachedCoords.lng === 'number') {
+            state.userCoords = cachedCoords;
+        }
+    } catch (e) {}
+
+    // --------------------------------------------------------
+    // 3. 56-DAY ELIGIBILITY LOCK
+    // --------------------------------------------------------
+    function getEligibilityStatus(lastDonationAt) {
+        if (!lastDonationAt) {
+            return {
+                locked: false,
+                daysRemaining: 0,
+                daysSince: ELIGIBILITY_DAYS,
+                nextEligibleAt: null,
+                progressPct: 100
+            };
+        }
+        const lastDate = new Date(lastDonationAt);
+        if (Number.isNaN(lastDate.getTime())) {
+            return { locked: false, daysRemaining: 0, daysSince: ELIGIBILITY_DAYS, nextEligibleAt: null, progressPct: 100 };
+        }
+        const diffMs = Date.now() - lastDate.getTime();
+        const daysSince = Math.max(0, diffMs / MS_PER_DAY);
+        const locked = daysSince < ELIGIBILITY_DAYS;
+        const daysRemaining = locked ? Math.ceil(ELIGIBILITY_DAYS - daysSince) : 0;
+        const nextEligibleAt = new Date(lastDate.getTime() + ELIGIBILITY_DAYS * MS_PER_DAY);
+        const progressPct = Math.min(100, Math.round((daysSince / ELIGIBILITY_DAYS) * 100));
+        return { locked, daysRemaining, daysSince: Math.floor(daysSince), nextEligibleAt, progressPct };
+    }
+
+    // --------------------------------------------------------
+    // 4. SUPABASE CLIENT & AUTH
+    // --------------------------------------------------------
+    function isConfigured() {
+        const cfg = global.BLOOD_BRIDGE_CONFIG || {};
+        return Boolean(
+            cfg.SUPABASE_URL &&
+            cfg.SUPABASE_ANON_KEY &&
+            /^https?:\/\//i.test(cfg.SUPABASE_URL) &&
+            global.supabase &&
+            typeof global.supabase.createClient === 'function'
+        );
+    }
+
+    function saveRuntimeConfig(url, anonKey) {
+        const cleanUrl = String(url || '').trim().replace(/\/+$/, '');
+        const cleanKey = String(anonKey || '').trim();
+        localStorage.setItem('bb_supabase_config', JSON.stringify({
+            SUPABASE_URL: cleanUrl,
+            SUPABASE_ANON_KEY: cleanKey
+        }));
+        global.BLOOD_BRIDGE_CONFIG = {
+            SUPABASE_URL: cleanUrl,
+            SUPABASE_ANON_KEY: cleanKey
+        };
+        state.client = null;
+        return init();
+    }
+
+    function notifyAuthChange() {
+        state.listeners.forEach((fn) => {
+            try { fn({ user: state.user, profile: state.profile, session: state.session }); } catch (e) {}
+        });
+    }
+
+    function onAuthChange(fn) {
+        state.listeners.add(fn);
+        return () => state.listeners.delete(fn);
+    }
+
+    async function loadProfile() {
+        if (!state.client || !state.user) {
+            state.profile = null;
+            return null;
+        }
+        const { data, error } = await state.client
+            .from('profiles')
+            .select('*')
+            .eq('id', state.user.id)
+            .maybeSingle();
+
+        if (error) {
+            console.warn('[BloodBridge] Failed to load profile:', error.message);
+            return null;
+        }
+        if (!data) {
+            // Provision fallback if trigger hadn't completed
+            const meta = state.user.user_metadata || {};
+            const safeRole = meta.role === 'hospital' ? 'hospital' : 'donor';
+            const { data: inserted } = await state.client
+                .from('profiles')
+                .upsert({
+                    id: state.user.id,
+                    email: state.user.email || '',
+                    full_name: meta.full_name || meta.name || '',
+                    role: safeRole,
+                    blood_group: meta.blood_group || null,
+                    city: meta.city || ''
+                }, { onConflict: 'id' })
+                .select()
+                .maybeSingle();
+            state.profile = inserted || null;
+        } else {
+            state.profile = data;
+        }
+        return state.profile;
+    }
+
+    async function init() {
+        if (!isConfigured()) {
+            state.client = null;
+            state.session = null;
+            state.user = null;
+            state.profile = null;
+            notifyAuthChange();
+            return false;
+        }
+
+        if (!state.client) {
+            const cfg = global.BLOOD_BRIDGE_CONFIG;
+            state.client = global.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+                auth: {
+                    persistSession: true,
+                    autoRefreshToken: true,
+                    detectSessionInUrl: true
+                }
+            });
+
+            state.client.auth.onAuthStateChange(async (_event, session) => {
+                state.session = session;
+                state.user = session?.user || null;
+                if (state.user) {
+                    await loadProfile();
+                } else {
+                    state.profile = null;
+                }
+                notifyAuthChange();
+            });
+        }
+
+        const { data } = await state.client.auth.getSession();
+        state.session = data?.session || null;
+        state.user = state.session?.user || null;
+        if (state.user) {
+            await loadProfile();
+        }
+        notifyAuthChange();
+        return true;
+    }
+
+    async function signInWithPassword(email, password) {
+        if (!state.client) throw new Error('Supabase is not configured. Add your project URL & anon key in Cloud Config.');
+        const { data, error } = await state.client.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        state.session = data.session;
+        state.user = data.user;
+        await loadProfile();
+        notifyAuthChange();
+        return data;
+    }
+
+    async function signUpWithPassword({ email, password, fullName, bloodGroup, city, role = 'donor', phone = '' }) {
+        if (!state.client) throw new Error('Supabase is not configured. Add your project URL & anon key in Cloud Config.');
+        const safeRole = role === 'hospital' ? 'hospital' : 'donor';
+        const redirectTo = new URL('./index.html', global.location.href).href;
+        const { data, error } = await state.client.auth.signUp({
+            email,
+            password,
+            options: {
+                emailRedirectTo: redirectTo,
+                data: {
+                    full_name: fullName,
+                    blood_group: bloodGroup || null,
+                    city: city || '',
+                    role: safeRole,
+                    phone: phone || null
+                }
+            }
+        });
+        if (error) throw error;
+        if (data.session) {
+            state.session = data.session;
+            state.user = data.user;
+            await loadProfile();
+            notifyAuthChange();
+        }
+        return data;
+    }
+
+    async function signInWithGoogle() {
+        if (!state.client) throw new Error('Supabase is not configured. Add your project URL & anon key in Cloud Config.');
+        const redirectTo = `${global.location.origin}${global.location.pathname}`;
+        const { data, error } = await state.client.auth.signInWithOAuth({
+            provider: 'google',
+            options: { redirectTo }
+        });
+        if (error) throw error;
+        return data;
+    }
+
+    async function sendPhoneOtp(phone) {
+        if (!state.client) throw new Error('Supabase is not configured.');
+        const { data, error } = await state.client.auth.signInWithOtp({ phone });
+        if (error) throw error;
+        return data;
+    }
+
+    async function verifyPhoneOtp(phone, token) {
+        if (!state.client) throw new Error('Supabase is not configured.');
+        const { data, error } = await state.client.auth.verifyOtp({
+            phone,
+            token,
+            type: 'sms'
+        });
+        if (error) throw error;
+        state.session = data.session;
+        state.user = data.user;
+        await loadProfile();
+        notifyAuthChange();
+        return data;
+    }
+
+    async function sendPasswordReset(email) {
+        if (!state.client) throw new Error('Supabase is not configured.');
+        const redirectTo = new URL('./dashboard.html', global.location.href).href;
+        const { error } = await state.client.auth.resetPasswordForEmail(email, { redirectTo });
+        if (error) throw error;
+    }
+
+    async function signOut() {
+        if (state.client) {
+            await state.client.auth.signOut();
+        }
+        state.session = null;
+        state.user = null;
+        state.profile = null;
+        notifyAuthChange();
+    }
+
+    async function updateProfile(patch) {
+        if (!state.client || !state.user) throw new Error('Sign in required.');
+        // Never attempt to modify protected role/verified columns client-side
+        const safePatch = {};
+        if (typeof patch.full_name === 'string') safePatch.full_name = patch.full_name.trim();
+        if (typeof patch.blood_group === 'string' && patch.blood_group) safePatch.blood_group = patch.blood_group;
+        if (typeof patch.city === 'string') safePatch.city = patch.city.trim();
+        if (typeof patch.phone === 'string') safePatch.phone = patch.phone.trim();
+        if (typeof patch.is_available === 'boolean') safePatch.is_available = patch.is_available;
+        if (typeof patch.lat === 'number') safePatch.lat = patch.lat;
+        if (typeof patch.lng === 'number') safePatch.lng = patch.lng;
+
+        const { data, error } = await state.client
+            .from('profiles')
+            .update(safePatch)
+            .eq('id', state.user.id)
+            .select()
+            .single();
+        if (error) throw error;
+        state.profile = data;
+        notifyAuthChange();
+        return data;
+    }
+
+    // --------------------------------------------------------
+    // 5. INVENTORY & GATED CONTACT REVEAL
+    // --------------------------------------------------------
+    function mapDbInventoryRow(row) {
+        const isDonor = row.source_type === 'Donor';
+        const dist = computeItemDistance(row);
+        return {
+            id: row.id,
+            ownerId: row.owner_id,
+            name: row.name,
+            bloodGroup: row.blood_group,
+            city: row.city,
+            address: row.address || row.city,
+            units: row.units,
+            type: row.source_type,
+            // Donor contact is NEVER exposed in public search
+            contact: isDonor ? null : (row.contact_public || null),
+            contactProtected: isDonor,
+            lat: row.lat,
+            lng: row.lng,
+            distanceKm: dist.km,
+            distance: dist.label,
+            verified: Boolean(row.verified),
+            verificationStatus: row.verification_status || 'pending',
+            lastUpdated: row.last_updated ? formatRelativeTime(row.last_updated) : 'Recently',
+            rawUpdatedAt: row.last_updated
+        };
+    }
+
+    function formatRelativeTime(iso) {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return 'Recently';
+        const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+        if (diffSec < 60) return 'Just now';
+        if (diffSec < 3600) return `${Math.floor(diffSec / 60)} mins ago`;
+        if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} hrs ago`;
+        return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    }
+
+    async function fetchInventory(fallbackList = []) {
+        if (state.client) {
+            const { data, error } = await state.client
+                .from('blood_inventory')
+                .select('id, owner_id, name, blood_group, city, address, units, source_type, contact_public, lat, lng, verified, verification_status, last_updated')
+                .order('last_updated', { ascending: false });
+
+            if (!error && Array.isArray(data) && data.length > 0) {
+                const mapped = data.map(mapDbInventoryRow);
+                try { localStorage.setItem('bb_inventory_cache', JSON.stringify(mapped)); } catch (e) {}
+                return { source: 'supabase', items: mapped };
+            }
+            if (error) {
+                console.warn('[BloodBridge] Inventory fetch failed, using fallback:', error.message);
+            }
+        }
+
+        // Offline / unconfigured fallback — NEVER leak raw donor phones in public list
+        let sourceList = fallbackList;
+        try {
+            const cached = JSON.parse(localStorage.getItem('bb_inventory_cache') || 'null');
+            if (Array.isArray(cached) && cached.length > 0) sourceList = cached;
+        } catch (e) {}
+
+        const safeFallback = sourceList.map((item) => {
+            const isDonor = item.type === 'Donor';
+            const cityCoords = getFallbackCityCoords(item.city);
+            const enriched = {
+                ...item,
+                lat: typeof item.lat === 'number' ? item.lat : (cityCoords?.lat ?? null),
+                lng: typeof item.lng === 'number' ? item.lng : (cityCoords?.lng ?? null),
+                contact: isDonor ? null : (item.contact || null),
+                contactProtected: isDonor,
+                verified: item.verified !== undefined ? item.verified : true
+            };
+            const dist = computeItemDistance(enriched);
+            enriched.distanceKm = dist.km;
+            enriched.distance = state.userCoords ? dist.label : (item.distance || dist.label);
+            return enriched;
+        });
+
+        return { source: 'fallback', items: safeFallback };
+    }
+
+    async function revealContact(inventoryId, requestId = null) {
+        if (!state.client) {
+            throw new Error('Sign in with cloud backend configured to reveal donor contact.');
+        }
+        if (!state.user) {
+            throw new Error('AUTH_REQUIRED');
+        }
+        const { data, error } = await state.client.rpc('reveal_inventory_contact', {
+            p_inventory_id: inventoryId,
+            p_request_id: requestId
+        });
+        if (error) throw error;
+        if (!data?.ok) {
+            const err = new Error(data?.message || 'Unable to reveal contact.');
+            err.code = data?.error;
+            throw err;
+        }
+        return data.contact;
+    }
+
+    // --------------------------------------------------------
+    // 6. DONATIONS, VOUCHERS (ATOMIC RPC) & BLOOD REQUESTS
+    // --------------------------------------------------------
+    async function submitDonation({ fullName, bloodGroup, city, phone, donationType, lat = null, lng = null }) {
+        const coords = (typeof lat === 'number' && typeof lng === 'number')
+            ? { lat, lng }
+            : (state.userCoords || getFallbackCityCoords(city) || { lat: null, lng: null });
+
+        if (state.client && state.user) {
+            const { data, error } = await state.client.rpc('log_donation_and_issue_voucher', {
+                p_full_name: fullName,
+                p_blood_group: bloodGroup,
+                p_city: city,
+                p_phone: phone,
+                p_donation_type: donationType,
+                p_lat: coords.lat,
+                p_lng: coords.lng
+            });
+            if (error) throw error;
+            if (!data?.ok) {
+                const err = new Error(data?.message || 'Donation rejected.');
+                err.code = data?.error;
+                err.meta = data;
+                throw err;
+            }
+            await loadProfile();
+            notifyAuthChange();
+            return { mode: 'supabase', ...data };
+        }
+
+        // Guest / offline draft fallback
+        const guestLastDonation = localStorage.getItem('bb_guest_last_donation');
+        if (donationType === 'completed' && guestLastDonation) {
+            const elig = getEligibilityStatus(guestLastDonation);
+            if (elig.locked) {
+                const err = new Error(`56-day eligibility lock active. Eligible again in ${elig.daysRemaining} day(s).`);
+                err.code = 'ELIGIBILITY_LOCK';
+                throw err;
+            }
+        }
+        if (donationType === 'completed') {
+            localStorage.setItem('bb_guest_last_donation', new Date().toISOString());
+        }
+        return { mode: 'guest', ok: true, coords };
+    }
+
+    async function fetchVouchers() {
+        if (state.client && state.user) {
+            const { data, error } = await state.client
+                .from('vouchers')
+                .select('*')
+                .eq('donor_id', state.user.id)
+                .order('issued_at', { ascending: false });
+
+            if (error) throw error;
+            return (data || []).map((v) => ({
+                id: v.id,
+                code: v.code,
+                qrToken: v.qr_token,
+                donorName: v.donor_name,
+                bloodGroup: v.blood_group,
+                city: v.city,
+                status: v.status,
+                redeemed: v.status === 'redeemed',
+                date: new Date(v.issued_at).toLocaleDateString('en-IN'),
+                expiry: new Date(v.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
+                redeemedHospital: v.redeemed_hospital
+            }));
+        }
+        return null; // Caller falls back to localStorage guest passes
+    }
+
+    async function verifyVoucher(codeOrToken) {
+        if (!state.client || !state.user) {
+            throw new Error('Sign in to verify voucher passes against the server.');
+        }
+        const { data, error } = await state.client.rpc('verify_voucher_pass', {
+            p_code_or_token: codeOrToken
+        });
+        if (error) throw error;
+        return data;
+    }
+
+    async function redeemVoucherAtomic(codeOrToken, requestId = null, hospitalName = null) {
+        if (!state.client || !state.user) {
+            throw new Error('Sign in required for server-side atomic voucher redemption.');
+        }
+        const { data, error } = await state.client.rpc('redeem_voucher_atomic', {
+            p_code_or_token: codeOrToken,
+            p_request_id: requestId,
+            p_hospital: hospitalName
+        });
+        if (error) throw error;
+        return data;
+    }
+
+    async function submitBloodRequest({ patientName, bloodGroup, hospitalName, city = '', units = 1, urgency = 'urgent', phone, voucherCode = '' }) {
+        const coords = state.userCoords || getFallbackCityCoords(city) || { lat: null, lng: null };
+
+        if (state.client && state.user) {
+            const { data: reqRow, error } = await state.client
+                .from('blood_requests')
+                .insert({
+                    requester_id: state.user.id,
+                    patient_name: patientName,
+                    blood_group: bloodGroup,
+                    hospital_name: hospitalName,
+                    city: city || hospitalName.split(',').pop().trim(),
+                    units_needed: Number(units) || 1,
+                    urgency,
+                    contact_phone: phone,
+                    lat: coords.lat,
+                    lng: coords.lng
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+
+            let voucherApplied = false;
+            let voucherWarning = null;
+            if (voucherCode) {
+                const res = await redeemVoucherAtomic(voucherCode, reqRow.id, hospitalName);
+                if (res?.ok) {
+                    voucherApplied = true;
+                } else {
+                    voucherWarning = res?.message || 'Voucher could not be redeemed.';
+                }
+            }
+            return { mode: 'supabase', request: reqRow, voucherApplied, voucherWarning };
+        }
+
+        return { mode: 'guest' };
+    }
+
+    async function fetchCriticalAlerts(limit = 10) {
+        if (!state.client) return [];
+        const { data, error } = await state.client
+            .from('blood_request_alerts')
+            .select('*')
+            .in('status', ['open', 'matched'])
+            .order('created_at', { ascending: false })
+            .limit(limit);
+        if (error) return [];
+        return data || [];
+    }
+
+    async function fetchCamps(fallbackCamps = []) {
+        if (state.client) {
+            const { data, error } = await state.client
+                .from('donation_camps')
+                .select('*')
+                .order('starts_at', { ascending: true });
+            if (!error && Array.isArray(data) && data.length > 0) {
+                return { source: 'supabase', camps: data };
+            }
+        }
+        return { source: 'fallback', camps: fallbackCamps };
+    }
+
+    // --------------------------------------------------------
+    // 7. REALTIME SUBSCRIPTIONS
+    // --------------------------------------------------------
+    function subscribeRealtime({ onAlert, onInventory, onVoucher } = {}) {
+        if (!state.client) return () => {};
+
+        const channel = state.client.channel('blood-bridge-live');
+
+        if (onAlert) {
+            channel.on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'blood_request_alerts' },
+                (payload) => onAlert(payload)
+            );
+        }
+
+        if (onInventory) {
+            channel.on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'blood_inventory' },
+                (payload) => onInventory(payload)
+            );
+        }
+
+        if (onVoucher && state.user) {
+            channel.on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'vouchers', filter: `donor_id=eq.${state.user.id}` },
+                (payload) => onVoucher(payload)
+            );
+        }
+
+        channel.subscribe();
+        state.realtimeChannels.push(channel);
+        return () => {
+            try { state.client.removeChannel(channel); } catch (e) {}
+        };
+    }
+
+    // --------------------------------------------------------
+    // 8. QR PASS RENDERER (qrcodejs + offline DOM fallback)
+    // --------------------------------------------------------
+    function renderQrCode(containerEl, payloadText, size = 148) {
+        if (!containerEl) return;
+        containerEl.innerHTML = '';
+        if (global.QRCode && typeof global.QRCode === 'function') {
+            new global.QRCode(containerEl, {
+                text: payloadText,
+                width: size,
+                height: size,
+                colorDark: '#1d1e22',
+                colorLight: '#ffffff',
+                correctLevel: global.QRCode.CorrectLevel.M
+            });
+        } else {
+            const box = document.createElement('div');
+            box.className = 'qr-offline-fallback';
+            box.textContent = payloadText;
+            containerEl.appendChild(box);
+        }
+    }
+
+    function buildQrVerifyUrl(qrTokenOrCode) {
+        return new URL(`./dashboard.html?verify=${encodeURIComponent(qrTokenOrCode)}`, global.location.href).href;
+    }
+
+    // --------------------------------------------------------
+    // 9. SAFE SERVICE WORKER REGISTRATION (GitHub Pages / Subpath)
+    // --------------------------------------------------------
+    function registerServiceWorkerSafe() {
+        if (!('serviceWorker' in navigator)) return;
+        const isLocalhost = ['localhost', '127.0.0.1'].includes(global.location.hostname);
+        if (!global.isSecureContext && !isLocalhost) return;
+
+        global.addEventListener('load', () => {
+            navigator.serviceWorker
+                .register('./service-worker.js', { scope: './' })
+                .then((reg) => {
+                    reg.addEventListener('updatefound', () => {
+                        const newWorker = reg.installing;
+                        if (!newWorker) return;
+                        newWorker.addEventListener('statechange', () => {
+                            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                                newWorker.postMessage({ type: 'SKIP_WAITING' });
+                            }
+                        });
+                    });
+                })
+                .catch((err) => {
+                    console.warn('[SW] Registration skipped/failed:', err.message);
+                });
+        });
+    }
+
+    // --------------------------------------------------------
+    // PUBLIC API
+    // --------------------------------------------------------
+    global.BloodBridgeService = {
+        ELIGIBILITY_DAYS,
+        CITY_COORDS,
+        escapeHtml,
+        sanitizeTel,
+        haversineKm,
+        computeItemDistance,
+        getFallbackCityCoords,
+        requestUserLocation,
+        getEligibilityStatus,
+        isConfigured,
+        saveRuntimeConfig,
+        init,
+        onAuthChange,
+        loadProfile,
+        getClient: () => state.client,
+        getUser: () => state.user,
+        getProfile: () => state.profile,
+        getUserCoords: () => state.userCoords,
+        isAuthenticated: () => Boolean(state.user),
+        isStaff: () => Boolean(
+            state.profile &&
+            (state.profile.role === 'admin' || (state.profile.role === 'hospital' && state.profile.verified))
+        ),
+        signInWithPassword,
+        signUpWithPassword,
+        signInWithGoogle,
+        sendPhoneOtp,
+        verifyPhoneOtp,
+        sendPasswordReset,
+        signOut,
+        updateProfile,
+        fetchInventory,
+        revealContact,
+        submitDonation,
+        fetchVouchers,
+        verifyVoucher,
+        redeemVoucherAtomic,
+        submitBloodRequest,
+        fetchCriticalAlerts,
+        fetchCamps,
+        subscribeRealtime,
+        renderQrCode,
+        buildQrVerifyUrl,
+        registerServiceWorkerSafe
+    };
+})(window);

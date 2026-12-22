@@ -1,0 +1,519 @@
+// ============================================================
+// BLOOD BRIDGE — DASHBOARD.JS
+// Profile sync, 56-day eligibility lock, QR verify/redeem,
+// and Hospital/Admin verification queue
+// ============================================================
+'use strict';
+
+const bb = window.BloodBridgeService;
+bb.registerServiceWorkerSafe();
+
+let darkMode = localStorage.getItem('bb_dark') === 'true';
+function applyDarkMode(enabled) {
+    document.body.classList.toggle('dark-mode', enabled);
+    const btn = document.getElementById('darkModeToggle');
+    if (btn) btn.textContent = enabled ? '☀️' : '🌙';
+    localStorage.setItem('bb_dark', String(enabled));
+}
+applyDarkMode(darkMode);
+
+document.getElementById('darkModeToggle')?.addEventListener('click', () => {
+    darkMode = !darkMode;
+    applyDarkMode(darkMode);
+});
+
+const hamburgerBtn = document.getElementById('hamburgerBtn');
+const navLinks = document.getElementById('navLinks');
+hamburgerBtn?.addEventListener('click', () => {
+    const open = navLinks.classList.toggle('open');
+    hamburgerBtn.setAttribute('aria-expanded', String(open));
+});
+
+function showToast(message, type = 'info', duration = 4000) {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    const icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
+    const iSpan = document.createElement('span');
+    iSpan.className = 'toast-icon';
+    iSpan.textContent = icons[type] || 'ℹ️';
+    const tSpan = document.createElement('span');
+    tSpan.textContent = String(message);
+    const cBtn = document.createElement('button');
+    cBtn.className = 'toast-close';
+    cBtn.textContent = '✕';
+    cBtn.addEventListener('click', () => toast.remove());
+    toast.append(iSpan, tSpan, cBtn);
+    container.appendChild(toast);
+    setTimeout(() => toast.classList.add('toast-show'), 10);
+    setTimeout(() => {
+        toast.classList.remove('toast-show');
+        setTimeout(() => toast.remove(), 400);
+    }, duration);
+}
+
+// ------------------------------------------------------------
+// PROFILE & 56-DAY ELIGIBILITY
+// ------------------------------------------------------------
+function renderProfilePanel() {
+    const user = bb.getUser();
+    const profile = bb.getProfile();
+    const guestBanner = document.getElementById('dashGuestBanner');
+    const authLabel = document.getElementById('dashAuthLabel');
+    const roleBadge = document.getElementById('dashRoleBadge');
+
+    if (!user) {
+        if (guestBanner) guestBanner.style.display = 'block';
+        if (authLabel) authLabel.textContent = 'Sign In';
+        if (roleBadge) { roleBadge.textContent = 'GUEST'; roleBadge.className = 'status-pill pending'; }
+    } else {
+        if (guestBanner) guestBanner.style.display = 'none';
+        if (authLabel) authLabel.textContent = 'Sign Out';
+        if (roleBadge) {
+            const roleStr = `${profile?.role || 'donor'}${profile?.verified ? ' • verified' : ''}`;
+            roleBadge.textContent = roleStr.toUpperCase();
+            roleBadge.className = `status-pill ${profile?.verified ? 'verified' : 'pending'}`;
+        }
+    }
+
+    if (profile) {
+        document.getElementById('profName').value = profile.full_name || '';
+        document.getElementById('profBloodGroup').value = profile.blood_group || '';
+        document.getElementById('profCity').value = profile.city || '';
+        document.getElementById('profPhone').value = profile.phone || '';
+        document.getElementById('profAvailable').checked = profile.is_available !== false;
+    }
+
+    const lastDonation = profile?.last_donation_at || (!user ? localStorage.getItem('bb_guest_last_donation') : null);
+    const elig = bb.getEligibilityStatus(lastDonation);
+    const eligBox = document.getElementById('dashEligSummary');
+    const eligFill = document.getElementById('dashEligFill');
+    if (eligFill) eligFill.style.width = `${elig.progressPct}%`;
+    if (eligBox) {
+        if (elig.locked) {
+            eligBox.innerHTML = `⏳ <strong>56-Day Eligibility Lock Active:</strong> ${elig.daysRemaining} day(s) remaining (next eligible: <strong>${bb.escapeHtml(elig.nextEligibleAt?.toLocaleDateString('en-IN') || '')}</strong>).`;
+        } else {
+            eligBox.innerHTML = `✅ <strong>Eligible to Donate Today:</strong> ${lastDonation ? `Last donated ${elig.daysSince} day(s) ago.` : 'No recent donation lock on record.'}`;
+        }
+    }
+}
+
+document.getElementById('dashAuthBtn')?.addEventListener('click', async () => {
+    if (bb.isAuthenticated()) {
+        await bb.signOut();
+        showToast('Signed out.', 'info');
+        await refreshAll();
+    } else {
+        window.location.href = 'index.html';
+    }
+});
+
+document.getElementById('profGpsBtn')?.addEventListener('click', async () => {
+    try {
+        const coords = await bb.requestUserLocation();
+        if (bb.isAuthenticated()) {
+            await bb.updateProfile({ lat: coords.lat, lng: coords.lng });
+        }
+        showToast(`📍 Coordinates captured (${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)})`, 'success');
+    } catch (err) {
+        showToast(err.message || 'Location permission denied.', 'warning');
+    }
+});
+
+document.getElementById('dashProfileForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!bb.isAuthenticated()) {
+        showToast('Sign in first to save your cloud profile.', 'warning');
+        return;
+    }
+    const btn = document.getElementById('saveProfBtn');
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+    try {
+        await bb.updateProfile({
+            full_name: document.getElementById('profName').value,
+            blood_group: document.getElementById('profBloodGroup').value,
+            city: document.getElementById('profCity').value,
+            phone: document.getElementById('profPhone').value,
+            is_available: document.getElementById('profAvailable').checked
+        });
+        renderProfilePanel();
+        showToast('✅ Profile synced to Supabase!', 'success');
+    } catch (err) {
+        showToast(err.message || 'Could not update profile.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Profile';
+    }
+});
+
+// ------------------------------------------------------------
+// VOUCHERS & QR PASSES
+// ------------------------------------------------------------
+async function renderVouchers() {
+    const container = document.getElementById('dashVouchersList');
+    const countBadge = document.getElementById('dashPassCount');
+    if (!container) return;
+
+    let vouchers = [];
+    if (bb.isConfigured() && bb.isAuthenticated()) {
+        try {
+            vouchers = (await bb.fetchVouchers()) || [];
+        } catch (err) {
+            vouchers = [];
+        }
+    } else {
+        try {
+            vouchers = JSON.parse(localStorage.getItem('bb_guest_vouchers') || '[]');
+        } catch (e) { vouchers = []; }
+    }
+
+    if (countBadge) countBadge.textContent = `${vouchers.length} Pass${vouchers.length !== 1 ? 'es' : ''}`;
+
+    if (vouchers.length === 0) {
+        container.innerHTML = `<p style="color:var(--text-muted); font-size:13px;">No Blood Assurance Passes yet. Log a completed donation to earn one!</p>`;
+        return;
+    }
+
+    container.innerHTML = vouchers.map((v, idx) => `
+        <div class="queue-item">
+            <div>
+                <strong>🎟️ ${bb.escapeHtml(v.code)} (${bb.escapeHtml(v.bloodGroup)})</strong>
+                <span class="status-pill ${v.redeemed ? 'redeemed' : 'active'}" style="margin-left:6px;">
+                    ${v.redeemed ? 'REDEEMED' : 'ACTIVE'}
+                </span>
+                <div class="queue-meta">Issued: ${bb.escapeHtml(v.date)} • Expires: ${bb.escapeHtml(v.expiry || 'N/A')}</div>
+                ${v.redeemedHospital ? `<div class="queue-meta">Redeemed at: ${bb.escapeHtml(v.redeemedHospital)}</div>` : ''}
+                <div id="dashQr-${idx}" class="wallet-qr-slot" style="display:none;"></div>
+            </div>
+            <div class="queue-actions">
+                <button type="button" class="copy-btn" data-dash-qr="${idx}" data-token="${bb.escapeHtml(v.qrToken || v.code)}">QR Pass</button>
+                <button type="button" class="reset-btn" data-dash-copy="${bb.escapeHtml(v.code)}">Copy</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+document.getElementById('dashVouchersList')?.addEventListener('click', (e) => {
+    const qrBtn = e.target.closest('[data-dash-qr]');
+    if (qrBtn) {
+        const slot = document.getElementById(`dashQr-${qrBtn.dataset.dashQr}`);
+        if (!slot) return;
+        const hidden = slot.style.display === 'none';
+        slot.style.display = hidden ? 'flex' : 'none';
+        if (hidden && !slot.hasChildNodes()) {
+            bb.renderQrCode(slot, bb.buildQrVerifyUrl(qrBtn.dataset.token), 120);
+        }
+        return;
+    }
+    const copyBtn = e.target.closest('[data-dash-copy]');
+    if (copyBtn) {
+        navigator.clipboard?.writeText(copyBtn.dataset.dashCopy)
+            .then(() => showToast(`Copied ${copyBtn.dataset.dashCopy}`, 'success', 2000));
+    }
+});
+
+// ------------------------------------------------------------
+// QR VERIFIER & ATOMIC REDEMPTION
+// ------------------------------------------------------------
+async function runQrVerify(codeOrToken) {
+    const resultEl = document.getElementById('qrVerifyResult');
+    if (!codeOrToken) {
+        showToast('Enter a voucher code or QR token.', 'warning');
+        return;
+    }
+    if (!bb.isConfigured() || !bb.isAuthenticated()) {
+        showToast('Sign in to verify and redeem vouchers on the server.', 'warning');
+        return;
+    }
+    resultEl.style.display = 'block';
+    resultEl.textContent = 'Verifying with Supabase RPC…';
+
+    try {
+        const res = await bb.verifyVoucher(codeOrToken);
+        if (!res?.ok) {
+            resultEl.innerHTML = `<span style="color:var(--error); font-weight:700;">❌ ${bb.escapeHtml(res?.message || 'Verification failed')}</span>`;
+            return;
+        }
+        const v = res.voucher;
+        resultEl.innerHTML = `
+            <div class="review-row"><span>Voucher Code</span><strong>${bb.escapeHtml(v.code)}</strong></div>
+            <div class="review-row"><span>Holder</span><strong>${bb.escapeHtml(v.donor_name)} (${bb.escapeHtml(v.blood_group)})</strong></div>
+            <div class="review-row"><span>Status</span><span class="status-pill ${bb.escapeHtml(v.status)}">${bb.escapeHtml(v.status)}</span></div>
+            <div class="review-row"><span>Expires</span><strong>${bb.escapeHtml(new Date(v.expires_at).toLocaleDateString('en-IN'))}</strong></div>
+            ${res.valid
+                ? `<button type="button" class="primary-btn full-width" id="atomicRedeemBtn" style="margin-top:12px;">✅ Redeem Atomically Now</button>`
+                : `<p style="font-size:12px; color:var(--text-muted); margin-top:8px;">This pass cannot be redeemed (${bb.escapeHtml(v.status)}).</p>`
+            }
+        `;
+        document.getElementById('atomicRedeemBtn')?.addEventListener('click', async () => {
+            const hosp = document.getElementById('qrRedeemHospital').value.trim() || bb.getProfile()?.full_name || 'Partner Hospital';
+            const btn = document.getElementById('atomicRedeemBtn');
+            btn.disabled = true;
+            btn.textContent = 'Redeeming…';
+            try {
+                const redeemRes = await bb.redeemVoucherAtomic(v.code, null, hosp);
+                if (!redeemRes?.ok) {
+                    showToast(redeemRes?.message || 'Redemption failed.', 'error');
+                } else {
+                    showToast(`🎟️ Voucher ${v.code} redeemed atomically!`, 'success');
+                    await runQrVerify(v.code);
+                    await renderVouchers();
+                }
+            } catch (err) {
+                showToast(err.message || 'Redemption failed.', 'error');
+            }
+        });
+    } catch (err) {
+        resultEl.innerHTML = `<span style="color:var(--error);">❌ ${bb.escapeHtml(err.message)}</span>`;
+    }
+}
+
+document.getElementById('qrVerifyBtn')?.addEventListener('click', () => {
+    runQrVerify(document.getElementById('qrVerifyInput').value.trim());
+});
+
+// Optional camera QR scan via BarcodeDetector API
+let activeStream = null;
+document.getElementById('scanCameraQrBtn')?.addEventListener('click', async () => {
+    const video = document.getElementById('qrCameraPreview');
+    if (activeStream) {
+        activeStream.getTracks().forEach(t => t.stop());
+        activeStream = null;
+        video.style.display = 'none';
+        return;
+    }
+    if (!('BarcodeDetector' in window)) {
+        showToast('Browser camera QR detection unavailable here — paste the voucher code or QR URL above.', 'info', 4500);
+        return;
+    }
+    try {
+        activeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = activeStream;
+        video.style.display = 'block';
+        await video.play();
+        const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+
+        const tick = async () => {
+            if (!activeStream) return;
+            try {
+                const codes = await detector.detect(video);
+                if (codes.length > 0) {
+                    const raw = codes[0].rawValue || '';
+                    let extracted = raw;
+                    try {
+                        const url = new URL(raw);
+                        extracted = url.searchParams.get('verify') || raw;
+                    } catch (e) {}
+                    document.getElementById('qrVerifyInput').value = extracted;
+                    activeStream.getTracks().forEach(t => t.stop());
+                    activeStream = null;
+                    video.style.display = 'none';
+                    await runQrVerify(extracted);
+                    return;
+                }
+            } catch (e) {}
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    } catch (err) {
+        showToast('Camera access denied or unavailable.', 'warning');
+    }
+});
+
+// ------------------------------------------------------------
+// MY REQUESTS & HOSPITAL/ADMIN QUEUE
+// ------------------------------------------------------------
+async function renderMyRequests() {
+    const container = document.getElementById('dashMyRequestsList');
+    if (!container) return;
+    if (!bb.isConfigured() || !bb.isAuthenticated()) {
+        container.innerHTML = `<p style="color:var(--text-muted); font-size:13px;">Sign in to track your live blood requests.</p>`;
+        return;
+    }
+    const client = bb.getClient();
+    const { data, error } = await client
+        .from('blood_requests')
+        .select('*')
+        .eq('requester_id', bb.getUser().id)
+        .order('created_at', { ascending: false });
+
+    if (error || !data?.length) {
+        container.innerHTML = `<p style="color:var(--text-muted); font-size:13px;">No blood requests submitted yet.</p>`;
+        return;
+    }
+
+    container.innerHTML = data.map(r => `
+        <div class="queue-item">
+            <div>
+                <strong>${bb.escapeHtml(r.blood_group)} • ${bb.escapeHtml(r.units_needed)} unit(s) — ${bb.escapeHtml(r.patient_name)}</strong>
+                <span class="status-pill ${bb.escapeHtml(r.status)}" style="margin-left:6px;">${bb.escapeHtml(r.status)}</span>
+                <div class="queue-meta">${bb.escapeHtml(r.hospital_name)} • Urgency: ${bb.escapeHtml(r.urgency)} ${r.voucher_redeemed ? '• 🎟️ Voucher Applied' : ''}</div>
+            </div>
+            <div class="queue-actions">
+                ${r.status === 'open'
+                    ? `<button type="button" class="reset-btn" data-cancel-req="${bb.escapeHtml(r.id)}">Cancel</button>`
+                    : ''}
+            </div>
+        </div>
+    `).join('');
+}
+
+document.getElementById('dashMyRequestsList')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-cancel-req]');
+    if (!btn) return;
+    const { data, error } = await bb.getClient().rpc('update_request_status', {
+        p_request_id: btn.dataset.cancelReq,
+        p_status: 'cancelled'
+    });
+    if (error || !data?.ok) {
+        showToast(error?.message || data?.message || 'Could not cancel request.', 'error');
+    } else {
+        showToast('Request cancelled.', 'info');
+        await renderMyRequests();
+    }
+});
+
+async function renderStaffQueue() {
+    const section = document.getElementById('dashStaffSection');
+    if (!section) return;
+    if (!bb.isStaff()) {
+        section.style.display = 'none';
+        return;
+    }
+    section.style.display = 'block';
+
+    const client = bb.getClient();
+    const pendingEl = document.getElementById('staffPendingVerifications');
+    const reqEl = document.getElementById('staffRequestsQueue');
+
+    const { data: pendingInv } = await client
+        .from('blood_inventory')
+        .select('*')
+        .eq('verification_status', 'pending')
+        .order('created_at', { ascending: false })
+        .limit(20);
+
+    let pendingProfiles = [];
+    if (bb.getProfile()?.role === 'admin') {
+        const { data: profRows } = await client
+            .from('profiles')
+            .select('id, full_name, email, role, city, verification_status')
+            .eq('verification_status', 'pending')
+            .eq('role', 'hospital')
+            .limit(20);
+        pendingProfiles = profRows || [];
+    }
+
+    const items = [
+        ...(pendingProfiles.map(p => ({ kind: 'profile', id: p.id, title: `🏥 Hospital: ${p.full_name || p.email}`, sub: `${p.city || 'City N/A'} • ${p.email}` }))),
+        ...((pendingInv || []).map(i => ({ kind: 'inventory', id: i.id, title: `🩸 ${i.name} (${i.blood_group})`, sub: `${i.source_type} • ${i.city} • ${i.units} unit(s)` })))
+    ];
+
+    if (items.length === 0) {
+        pendingEl.innerHTML = `<p style="color:var(--text-muted); font-size:13px;">All inventory &amp; hospital listings are verified.</p>`;
+    } else {
+        pendingEl.innerHTML = items.map(item => `
+            <div class="queue-item">
+                <div>
+                    <strong>${bb.escapeHtml(item.title)}</strong>
+                    <div class="queue-meta">${bb.escapeHtml(item.sub)}</div>
+                </div>
+                <div class="queue-actions">
+                    <button type="button" class="req-unit-btn" data-verify-kind="${item.kind}" data-verify-id="${bb.escapeHtml(item.id)}" data-decision="verified">✓ Verify</button>
+                    <button type="button" class="reset-btn" data-verify-kind="${item.kind}" data-verify-id="${bb.escapeHtml(item.id)}" data-decision="rejected">✕ Reject</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    const { data: staffReqs } = await client
+        .from('blood_requests')
+        .select('*')
+        .in('status', ['open', 'matched', 'dispatched'])
+        .order('created_at', { ascending: false })
+        .limit(20);
+
+    if (!staffReqs?.length) {
+        reqEl.innerHTML = `<p style="color:var(--text-muted); font-size:13px;">No active blood requests in queue.</p>`;
+    } else {
+        reqEl.innerHTML = staffReqs.map(r => `
+            <div class="queue-item">
+                <div>
+                    <strong>${bb.escapeHtml(r.blood_group)} • ${bb.escapeHtml(r.units_needed)}u — ${bb.escapeHtml(r.hospital_name)}</strong>
+                    <span class="status-pill ${bb.escapeHtml(r.urgency)}" style="margin-left:6px;">${bb.escapeHtml(r.urgency)}</span>
+                    <div class="queue-meta">Patient: ${bb.escapeHtml(r.patient_name)} • 📞 ${bb.escapeHtml(r.contact_phone)} • Status: ${bb.escapeHtml(r.status)}</div>
+                </div>
+                <div class="queue-actions">
+                    <button type="button" class="copy-btn" data-req-id="${bb.escapeHtml(r.id)}" data-next-status="matched">Match</button>
+                    <button type="button" class="copy-btn" data-req-id="${bb.escapeHtml(r.id)}" data-next-status="dispatched">Dispatch</button>
+                    <button type="button" class="req-unit-btn" data-req-id="${bb.escapeHtml(r.id)}" data-next-status="fulfilled">Fulfill</button>
+                </div>
+            </div>
+        `).join('');
+    }
+}
+
+document.getElementById('staffPendingVerifications')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-verify-id]');
+    if (!btn) return;
+    const { data, error } = await bb.getClient().rpc('review_verification_item', {
+        p_target_type: btn.dataset.verifyKind,
+        p_target_id: btn.dataset.verifyId,
+        p_decision: btn.dataset.decision
+    });
+    if (error || !data?.ok) {
+        showToast(error?.message || data?.message || 'Verification action failed.', 'error');
+    } else {
+        showToast(`Marked as ${btn.dataset.decision}.`, 'success');
+        await renderStaffQueue();
+    }
+});
+
+document.getElementById('staffRequestsQueue')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-req-id]');
+    if (!btn) return;
+    const { data, error } = await bb.getClient().rpc('update_request_status', {
+        p_request_id: btn.dataset.reqId,
+        p_status: btn.dataset.nextStatus
+    });
+    if (error || !data?.ok) {
+        showToast(error?.message || data?.message || 'Status update failed.', 'error');
+    } else {
+        showToast(`Request marked ${btn.dataset.nextStatus}.`, 'success');
+        await renderStaffQueue();
+    }
+});
+
+async function refreshAll() {
+    renderProfilePanel();
+    await Promise.all([renderVouchers(), renderMyRequests(), renderStaffQueue()]);
+}
+
+(async function bootstrapDashboard() {
+    bb.onAuthChange(() => refreshAll());
+    await bb.init();
+    await refreshAll();
+
+    // Check ?verify= query parameter from scanned QR pass
+    const params = new URLSearchParams(window.location.search);
+    const verifyParam = params.get('verify');
+    if (verifyParam) {
+        const input = document.getElementById('qrVerifyInput');
+        if (input) input.value = verifyParam;
+        if (bb.isAuthenticated()) {
+            await runQrVerify(verifyParam);
+        }
+    }
+
+    bb.subscribeRealtime({
+        onAlert: (payload) => {
+            if (payload.eventType === 'INSERT' && payload.new) {
+                showToast(`🚨 ${payload.new.urgency.toUpperCase()}: ${payload.new.blood_group} at ${payload.new.hospital_name}`, 'warning', 6000);
+                renderStaffQueue();
+            }
+        },
+        onVoucher: () => renderVouchers()
+    });
+})();

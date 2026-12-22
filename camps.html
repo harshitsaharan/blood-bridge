@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#e63946">
+    <title>Blood Bridge | Donation Camps &amp; Blood Banks Map</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+    <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header id="mainHeader" class="scrolled">
+        <nav class="navbar">
+            <a href="index.html" class="logo">
+                <span class="logo-drop">🩸</span> Blood<span>Bridge</span>
+            </a>
+            <ul class="nav-links" id="navLinks">
+                <li><a href="index.html#home" class="nav-link">Home</a></li>
+                <li><a href="index.html#availability" class="nav-link">Find Blood</a></li>
+                <li><a href="camps.html" class="nav-link active">Camps Map</a></li>
+                <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
+            </ul>
+            <div class="nav-buttons">
+                <button type="button" class="reset-btn" id="campsGpsBtn">📍 Sort Near Me</button>
+                <a href="index.html#donate" class="donate-btn">🩸 Donate Blood</a>
+                <button class="hamburger" id="hamburgerBtn" aria-label="Toggle Menu" aria-expanded="false">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <section class="page-hero-strip">
+        <div class="page-hero-inner">
+            <div>
+                <h1>🗺️ Upcoming Blood Donation Camps</h1>
+                <p>Explore live donation drives &amp; verified blood banks on an interactive Leaflet map with Haversine distance sorting.</p>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                <select id="campCityFilter" style="padding:10px 14px; border-radius:8px; border:1.5px solid var(--border-color); font-size:14px;">
+                    <option value="">All Cities</option>
+                    <option value="Delhi">Delhi</option>
+                    <option value="Ghaziabad">Ghaziabad</option>
+                    <option value="Mumbai">Mumbai</option>
+                    <option value="Bangalore">Bangalore</option>
+                    <option value="Chennai">Chennai</option>
+                    <option value="Pune">Pune</option>
+                </select>
+                <a href="index.html" class="secondary-btn">← Home</a>
+            </div>
+        </div>
+    </section>
+
+    <main class="camps-layout">
+        <div>
+            <div id="campsMap" aria-label="Interactive Donation Camps Map"></div>
+        </div>
+        <div class="camps-list" id="campsList"></div>
+    </main>
+
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+    <button class="dark-mode-toggle" id="darkModeToggle" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="config.js"></script>
+    <script src="supabase-service.js"></script>
+    <script src="camps.js"></script>
+</body>
+</html>

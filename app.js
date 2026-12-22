@@ -1,93 +1,107 @@
 // ==========================================
-// BLOOD BRIDGE — UPGRADED APP.JS
-// Version 2.0 | Full Feature Implementation
+// BLOOD BRIDGE — PRODUCTION APP.JS
+// Supabase Auth + Postgres + Realtime + Haversine + PWA
 // ==========================================
 
 'use strict';
 
+const bb = window.BloodBridgeService;
+
 // ==========================================
-// 1. STATE & MOCK DATA
+// 1. STATE & FALLBACK SEED DATA
 // ==========================================
-const TICKER_MESSAGES = [
-    "🚨 Critical need for O- and B+ blood at City General Hospital, Delhi • Donate today & unlock your Free Blood Assurance Pass!",
-    "🏥 Apollo Bangalore urgently needs AB- donors — only 2 units remain. Contact: 1800-123-4567",
-    "❤️ 3 children at AIIMS require O+ blood. Walk-in donations accepted 7AM–9PM daily.",
-    "📢 Blood donation camp at Connaught Place, Delhi — Sunday 8AM–2PM. Free health checkup for all donors!",
-    "🎉 Blood Bridge has helped save 8,900+ lives this year. Join our donor community today!",
+const BASE_TICKER_MESSAGES = [
+    "🚨 Critical need for O- and B+ blood at AIIMS Delhi • Donate today & unlock your Free Blood Assurance Pass!",
+    "🏥 Apollo Bangalore urgently needs AB- donors — only 2 units remain. Helpline: 1800-123-4567",
+    "❤️ 3 patients at Safdarjung require O+ blood. Walk-in donations accepted 7AM–9PM daily.",
+    "📢 Blood donation camp at Connaught Place, Delhi — check Camps Map for live locations!",
+    "🎉 Blood Bridge connects voluntary donors with hospitals in real time."
 ];
 
+let liveTickerMessages = [...BASE_TICKER_MESSAGES];
+
+// Offline/guest fallback inventory (individual donor phones are NEVER included in public listings)
 const defaultInventory = [
-    { id: 1, name: "AIIMS Central Blood Bank", bloodGroup: "O-", city: "Delhi", units: 6, distance: "2.1 km", type: "Blood Bank", contact: "+91 11-2658-8500", lastUpdated: "2 mins ago" },
-    { id: 2, name: "Apollo Lifesaver Center", bloodGroup: "A+", city: "Delhi", units: 14, distance: "3.8 km", type: "Hospital", contact: "+91 11-7179-1090", lastUpdated: "5 mins ago" },
-    { id: 3, name: "Aarav Sharma (Verified Donor)", bloodGroup: "B+", city: "Mumbai", units: 1, distance: "1.5 km", type: "Donor", contact: "+91 98765 43210", lastUpdated: "Just now" },
-    { id: 4, name: "Fortis Blood Repository", bloodGroup: "AB+", city: "Bangalore", units: 9, distance: "4.2 km", type: "Blood Bank", contact: "+91 80-6621-4444", lastUpdated: "10 mins ago" },
-    { id: 5, name: "Red Cross Regional Hub", bloodGroup: "O+", city: "Delhi", units: 18, distance: "5.0 km", type: "Blood Bank", contact: "+91 11-2371-6424", lastUpdated: "1 min ago" },
-    { id: 6, name: "Priya Verma (Verified Donor)", bloodGroup: "A-", city: "Pune", units: 1, distance: "2.9 km", type: "Donor", contact: "+91 94567 12345", lastUpdated: "15 mins ago" },
-    { id: 7, name: "Manipal Hospital Blood Center", bloodGroup: "B-", city: "Bangalore", units: 4, distance: "6.3 km", type: "Hospital", contact: "+91 80-2502-4444", lastUpdated: "20 mins ago" },
-    { id: 8, name: "Raju Patel (Verified Donor)", bloodGroup: "O+", city: "Ahmedabad", units: 1, distance: "0.8 km", type: "Donor", contact: "+91 97230 45678", lastUpdated: "30 mins ago" },
-    { id: 9, name: "Max Super Specialty Hospital", bloodGroup: "AB-", city: "Delhi", units: 3, distance: "7.2 km", type: "Hospital", contact: "+91 11-2651-5050", lastUpdated: "8 mins ago" },
-    { id: 10, name: "Sanjay Nagar Blood Bank", bloodGroup: "O-", city: "Jaipur", units: 7, distance: "4.5 km", type: "Blood Bank", contact: "+91 141-2601-234", lastUpdated: "12 mins ago" },
-    { id: 11, name: "Meena Krishnan (Verified Donor)", bloodGroup: "B+", city: "Chennai", units: 1, distance: "3.1 km", type: "Donor", contact: "+91 93445 67890", lastUpdated: "5 mins ago" },
-    { id: 12, name: "Lilavati Hospital Blood Bank", bloodGroup: "A+", city: "Mumbai", units: 11, distance: "2.6 km", type: "Hospital", contact: "+91 22-2675-1000", lastUpdated: "3 mins ago" },
+    { id: "seed-1",  name: "AIIMS Central Blood Bank",           bloodGroup: "O-",  city: "Delhi",     units: 6,  lat: 28.5672, lng: 77.2100, type: "Blood Bank", contact: "+91 11-2658-8500", lastUpdated: "2 mins ago",  verified: true },
+    { id: "seed-2",  name: "Apollo Hospital Blood Centre",       bloodGroup: "A+",  city: "Delhi",     units: 14, lat: 28.5318, lng: 77.2836, type: "Hospital",   contact: "+91 11-7179-1090", lastUpdated: "5 mins ago",  verified: true },
+    { id: "seed-3",  name: "Red Cross Blood Bank Delhi",         bloodGroup: "O+",  city: "Delhi",     units: 18, lat: 28.6227, lng: 77.2121, type: "Blood Bank", contact: "+91 11-2371-6424", lastUpdated: "1 min ago",   verified: true },
+    { id: "seed-4",  name: "Max Hospital Blood Repository",      bloodGroup: "AB-", city: "Delhi",     units: 3,  lat: 28.5275, lng: 77.2125, type: "Hospital",   contact: "+91 11-2651-5050", lastUpdated: "8 mins ago",  verified: true },
+    { id: "seed-5",  name: "Safdarjung Hospital Blood Bank",     bloodGroup: "B+",  city: "Delhi",     units: 10, lat: 28.5681, lng: 77.2055, type: "Blood Bank", contact: "+91 11-2673-0000", lastUpdated: "3 mins ago",  verified: true },
+    { id: "seed-6",  name: "Lilavati Hospital Blood Bank",       bloodGroup: "A+",  city: "Mumbai",    units: 11, lat: 19.0510, lng: 72.8290, type: "Hospital",   contact: "+91 22-2675-1000", lastUpdated: "3 mins ago",  verified: true },
+    { id: "seed-7",  name: "KEM Hospital Blood Bank",            bloodGroup: "O+",  city: "Mumbai",    units: 20, lat: 19.0023, lng: 72.8421, type: "Blood Bank", contact: "+91 22-2410-7000", lastUpdated: "Just now",    verified: true },
+    { id: "seed-8",  name: "Tata Memorial Blood Centre",         bloodGroup: "AB+", city: "Mumbai",    units: 7,  lat: 19.0049, lng: 72.8435, type: "Hospital",   contact: "+91 22-2417-7000", lastUpdated: "10 mins ago", verified: true },
+    { id: "seed-9",  name: "Fortis Blood Repository Bangalore",  bloodGroup: "AB+", city: "Bangalore", units: 9,  lat: 12.9873, lng: 77.5950, type: "Blood Bank", contact: "+91 80-6621-4444", lastUpdated: "10 mins ago", verified: true },
+    { id: "seed-10", name: "Manipal Hospital Blood Centre",      bloodGroup: "B-",  city: "Bangalore", units: 4,  lat: 12.9584, lng: 77.6486, type: "Hospital",   contact: "+91 80-2502-4444", lastUpdated: "20 mins ago", verified: true },
+    { id: "seed-11", name: "Victoria Hospital Blood Bank",       bloodGroup: "O-",  city: "Bangalore", units: 5,  lat: 12.9635, lng: 77.5738, type: "Blood Bank", contact: "+91 80-2670-1150", lastUpdated: "7 mins ago",  verified: true },
+    { id: "seed-12", name: "Aarav Sharma (Verified Donor)",      bloodGroup: "B+",  city: "Mumbai",    units: 1,  lat: 19.1136, lng: 72.8697, type: "Donor",      contact: null,               lastUpdated: "Just now",    verified: true },
+    { id: "seed-13", name: "Priya Verma (Verified Donor)",       bloodGroup: "A-",  city: "Pune",      units: 1,  lat: 18.5074, lng: 73.8077, type: "Donor",      contact: null,               lastUpdated: "15 mins ago", verified: true },
+    { id: "seed-14", name: "Ruby Hall Clinic Blood Bank",        bloodGroup: "O+",  city: "Pune",      units: 15, lat: 18.5335, lng: 73.8774, type: "Hospital",   contact: "+91 20-6645-5000", lastUpdated: "6 mins ago",  verified: true },
+    { id: "seed-15", name: "Apollo Hospitals Blood Bank Chennai",bloodGroup: "O-",  city: "Chennai",   units: 8,  lat: 13.0631, lng: 80.2516, type: "Hospital",   contact: "+91 44-2829-0200", lastUpdated: "9 mins ago",  verified: true },
+    { id: "seed-16", name: "SMS Hospital Blood Bank",            bloodGroup: "O-",  city: "Jaipur",    units: 7,  lat: 26.9061, lng: 75.8154, type: "Blood Bank", contact: "+91 141-2601-234", lastUpdated: "12 mins ago", verified: true },
+    { id: "seed-17", name: "NIMS Blood Bank Hyderabad",          bloodGroup: "A+",  city: "Hyderabad", units: 16, lat: 17.4229, lng: 78.4517, type: "Blood Bank", contact: "+91 40-2345-6789", lastUpdated: "4 mins ago",  verified: true },
+    { id: "seed-18", name: "SSKM Blood Bank Kolkata",            bloodGroup: "O+",  city: "Kolkata",   units: 25, lat: 22.5393, lng: 88.3426, type: "Blood Bank", contact: "+91 33-2223-9532", lastUpdated: "6 mins ago",  verified: true },
+    { id: "seed-19", name: "MMG District Hospital Blood Bank",   bloodGroup: "O+",  city: "Ghaziabad", units: 14, lat: 28.6692, lng: 77.4342, type: "Blood Bank", contact: "+91 120-282-6161", lastUpdated: "5 mins ago",  verified: true },
+    { id: "seed-20", name: "Yashoda Super Speciality Blood Bank",bloodGroup: "B+",  city: "Ghaziabad", units: 11, lat: 28.6448, lng: 77.3210, type: "Blood Bank", contact: "+91 120-411-5000", lastUpdated: "Just now",    verified: true },
+    { id: "seed-21", name: "Rahul Verma (Verified Donor)",       bloodGroup: "B-",  city: "Ghaziabad", units: 1,  lat: 28.6415, lng: 77.3714, type: "Donor",      contact: null,               lastUpdated: "Just now",    verified: true }
 ];
 
-// App State
-let bloodInventory = JSON.parse(localStorage.getItem("bb_inventory")) || defaultInventory;
-let userVouchers   = JSON.parse(localStorage.getItem("bb_vouchers")) || [];
-let currentUser    = JSON.parse(localStorage.getItem("bb_user")) || null;
-let currentPage    = 1;
-let itemsPerPage   = 6;
-let currentResults = [];
-let darkMode       = localStorage.getItem("bb_dark") === "true";
+// App State (DB is source of truth when signed in; localStorage is guest/offline draft fallback)
+let bloodInventory   = [...defaultInventory];
+let userVouchers     = loadGuestJson("bb_guest_vouchers", []);
+let currentPage      = 1;
+const itemsPerPage   = 6;
+let currentResults   = [];
+let darkMode         = localStorage.getItem("bb_dark") === "true";
 let currentWalletTab = "active";
-let donateFormStep = 1;
+let revealedContacts = new Map(); // inventoryId -> revealed phone string (current session only)
+let tickerIndex      = 0;
+
+function loadGuestJson(key, fallback) {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(key) || "null");
+        return parsed ?? fallback;
+    } catch (e) {
+        return fallback;
+    }
+}
+
+function persist(key, data) {
+    try { localStorage.setItem(key, JSON.stringify(data)); } catch (e) { /* quota exceeded */ }
+}
 
 // ==========================================
 // 2. UTILITY FUNCTIONS
 // ==========================================
-
-/** Generate a random voucher code */
-function generateVoucherCode() {
+function generateGuestVoucherCode() {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let code = "BB-FREE-";
+    let code = "BB-GUEST-";
     for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
     return code;
 }
 
-/** Debounce utility */
 function debounce(fn, delay) {
     let timer;
     return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), delay); };
 }
 
-/** Format date nicely */
-function formatDate(dateStr) {
-    if (!dateStr) return "N/A";
-    return new Date(dateStr).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
-}
-
-/** Format expiry date (2 years from now) */
 function getExpiryDate() {
     const d = new Date();
     d.setFullYear(d.getFullYear() + 2);
     return d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
 }
 
-/** Validate email */
 function isValidEmail(email) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-/** Validate phone */
 function isValidPhone(phone) {
-    return /^[0-9+\s\-]{10,15}$/.test(phone);
+    return /^[0-9+\s\-()]{10,16}$/.test(phone);
 }
 
-/** Animate counter */
 function animateCounter(el, target, suffix = "+") {
     if (!el) return;
     let current = 0;
-    const duration = 2000;
+    const duration = 1800;
     const step = target / (duration / 16);
     const timer = setInterval(() => {
         current = Math.min(current + step, target);
@@ -96,23 +110,33 @@ function animateCounter(el, target, suffix = "+") {
     }, 16);
 }
 
-/** Save to localStorage */
-function persist(key, data) {
-    try { localStorage.setItem(key, JSON.stringify(data)); } catch (e) { /* quota exceeded */ }
-}
-
 // ==========================================
-// 3. TOAST NOTIFICATIONS
+// 3. XSS-SAFE TOAST NOTIFICATIONS
 // ==========================================
 function showToast(message, type = "info", duration = 4000) {
     const container = document.getElementById("toastContainer");
+    if (!container) return;
+
     const toast = document.createElement("div");
     toast.className = `toast ${type}`;
 
     const icons = { success: "✅", error: "❌", warning: "⚠️", info: "ℹ️" };
-    toast.innerHTML = `<span class="toast-icon">${icons[type] || "ℹ️"}</span><span>${message}</span><button class="toast-close" onclick="this.parentElement.remove()">✕</button>`;
+    const iconSpan = document.createElement("span");
+    iconSpan.className = "toast-icon";
+    iconSpan.textContent = icons[type] || "ℹ️";
 
+    const msgSpan = document.createElement("span");
+    msgSpan.textContent = String(message);
+
+    const closeBtn = document.createElement("button");
+    closeBtn.className = "toast-close";
+    closeBtn.type = "button";
+    closeBtn.textContent = "✕";
+    closeBtn.addEventListener("click", () => toast.remove());
+
+    toast.append(iconSpan, msgSpan, closeBtn);
     container.appendChild(toast);
+
     setTimeout(() => toast.classList.add("toast-show"), 10);
     setTimeout(() => {
         toast.classList.remove("toast-show");
@@ -143,54 +167,84 @@ function closeAllModals() {
     document.body.style.overflow = "";
 }
 
-// Close buttons via data-close
 document.querySelectorAll("[data-close]").forEach(btn => {
     btn.addEventListener("click", () => closeModal(btn.getAttribute("data-close")));
 });
 
-// Overlay click to close
 document.querySelectorAll(".modal-overlay").forEach(overlay => {
     overlay.addEventListener("click", (e) => {
         if (e.target === overlay) closeModal(overlay.id);
     });
 });
 
-// ESC key to close modal
 document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeAllModals();
 });
 
 // ==========================================
-// 5. LOADING SCREEN
+// 5. LOADING SCREEN & BOOTSTRAP
 // ==========================================
 window.addEventListener("load", () => {
     const screen = document.getElementById("loadingScreen");
-    if (screen) {
-        setTimeout(() => screen.classList.add("hidden"), 1200);
-    }
+    if (screen) setTimeout(() => screen.classList.add("hidden"), 900);
     initApp();
 });
 
+bb.registerServiceWorkerSafe();
+
 // ==========================================
-// 6. EMERGENCY TICKER
+// 6. EMERGENCY TICKER & CRITICAL ALERTS
 // ==========================================
 function initTicker() {
     const tickerEl = document.getElementById("tickerText");
     if (!tickerEl) return;
-    let idx = 0;
-    tickerEl.textContent = TICKER_MESSAGES[0];
+    tickerEl.textContent = liveTickerMessages[0];
     setInterval(() => {
-        idx = (idx + 1) % TICKER_MESSAGES.length;
+        if (!liveTickerMessages.length) return;
+        tickerIndex = (tickerIndex + 1) % liveTickerMessages.length;
         tickerEl.style.opacity = "0";
         setTimeout(() => {
-            tickerEl.textContent = TICKER_MESSAGES[idx];
+            tickerEl.textContent = liveTickerMessages[tickerIndex];
             tickerEl.style.opacity = "1";
-        }, 400);
-    }, 5000);
+        }, 350);
+    }, 5500);
+}
+
+function pushAlertToBanner(alertRow, announceToast = false) {
+    if (!alertRow) return;
+    const msg = `🚨 ${String(alertRow.urgency || "URGENT").toUpperCase()}: ${alertRow.units_needed || 1} unit(s) of ${alertRow.blood_group} needed at ${alertRow.hospital_name}${alertRow.city ? ` (${alertRow.city})` : ""}`;
+    if (!liveTickerMessages.includes(msg)) {
+        liveTickerMessages.unshift(msg);
+        if (liveTickerMessages.length > 10) liveTickerMessages.pop();
+    }
+    const tickerEl = document.getElementById("tickerText");
+    if (tickerEl) tickerEl.textContent = msg;
+
+    const urgencyBanner = document.getElementById("urgencyBanner");
+    if (urgencyBanner && alertRow.urgency === "critical") {
+        const inner = urgencyBanner.querySelector(".urgency-inner");
+        if (inner) {
+            inner.innerHTML = `
+                <span class="urgency-icon">⚠️</span>
+                <strong>Critical shortage of ${bb.escapeHtml(alertRow.blood_group)} blood</strong> at ${bb.escapeHtml(alertRow.hospital_name)}${alertRow.city ? ` (${bb.escapeHtml(alertRow.city)})` : ""}.
+                <span class="urgency-sub">${bb.escapeHtml(alertRow.units_needed || 1)} unit(s) requested — respond or forward to a donor now.</span>
+                <button class="urgency-cta" id="urgencyDonateBtn">Donate Now</button>
+            `;
+            document.getElementById("urgencyDonateBtn")?.addEventListener("click", () => {
+                showDonateStep(1);
+                openModal("donateModal");
+            });
+        }
+    }
+
+    if (announceToast) {
+        showToast(msg, "warning", 6500);
+    }
 }
 
 document.getElementById("closeTickerBtn")?.addEventListener("click", () => {
     const ticker = document.getElementById("emergencyTicker");
+    if (!ticker) return;
     ticker.style.maxHeight = "0";
     ticker.style.opacity = "0";
     setTimeout(() => ticker.remove(), 400);
@@ -202,33 +256,30 @@ document.getElementById("closeTickerBtn")?.addEventListener("click", () => {
 const header = document.getElementById("mainHeader");
 
 window.addEventListener("scroll", debounce(() => {
-    // Sticky header style
     header?.classList.toggle("scrolled", window.scrollY > 60);
-
-    // Back to top visibility
     document.getElementById("backToTop")?.classList.toggle("visible", window.scrollY > 400);
 
-    // Active nav link
     const sections = document.querySelectorAll("section[id]");
     let current = "";
     sections.forEach(sec => {
         if (window.scrollY >= sec.offsetTop - 100) current = sec.id;
     });
     document.querySelectorAll(".nav-link").forEach(link => {
-        link.classList.toggle("active", link.getAttribute("href") === `#${current}`);
+        const href = link.getAttribute("href");
+        if (href && href.startsWith("#")) {
+            link.classList.toggle("active", href === `#${current}`);
+        }
     });
 }, 100));
 
-// Hamburger menu
 const hamburgerBtn = document.getElementById("hamburgerBtn");
 const navLinks = document.getElementById("navLinks");
 hamburgerBtn?.addEventListener("click", () => {
     const open = navLinks.classList.toggle("open");
-    hamburgerBtn.setAttribute("aria-expanded", open);
+    hamburgerBtn.setAttribute("aria-expanded", String(open));
     hamburgerBtn.classList.toggle("open", open);
 });
 
-// Close mobile menu on nav link click
 navLinks?.querySelectorAll("a").forEach(link => {
     link.addEventListener("click", () => {
         navLinks.classList.remove("open");
@@ -237,7 +288,6 @@ navLinks?.querySelectorAll("a").forEach(link => {
     });
 });
 
-// Back to top
 document.getElementById("backToTop")?.addEventListener("click", () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
 });
@@ -249,7 +299,7 @@ function applyDarkMode(enabled) {
     document.body.classList.toggle("dark-mode", enabled);
     const btn = document.getElementById("darkModeToggle");
     if (btn) btn.textContent = enabled ? "☀️" : "🌙";
-    persist("bb_dark", enabled);
+    localStorage.setItem("bb_dark", String(enabled));
 }
 
 document.getElementById("darkModeToggle")?.addEventListener("click", () => {
@@ -275,24 +325,27 @@ function initCounters() {
     document.querySelectorAll(".count-up, .stat-num").forEach(el => observer.observe(el));
 }
 
-// ==========================================
-// 10. URGENCY BANNER
-// ==========================================
 document.getElementById("urgencyDonateBtn")?.addEventListener("click", () => {
+    showDonateStep(1);
     openModal("donateModal");
-    document.getElementById("urgencyBanner")?.remove();
 });
 
 // ==========================================
-// 11. BLOOD SEARCH & RESULTS
+// 10. BLOOD SEARCH, HAVERSINE & SAFE RENDERING
 // ==========================================
+function refreshInventoryDistances() {
+    bloodInventory = bloodInventory.map(item => {
+        const dist = bb.computeItemDistance(item);
+        return {
+            ...item,
+            distanceKm: dist.km,
+            distance: bb.getUserCoords() ? dist.label : (item.distance || dist.label)
+        };
+    });
+}
 
-/** Render inventory cards */
 function renderInventory(list) {
-    const container = document.getElementById("searchResults");
-    const sortBar   = document.getElementById("sortBar");
-    const pagination = document.getElementById("pagination");
-
+    const sortBar = document.getElementById("sortBar");
     currentResults = list;
     currentPage = 1;
     if (sortBar) sortBar.style.display = list.length > 0 ? "flex" : "none";
@@ -310,54 +363,162 @@ function renderPage() {
 
     const start = (currentPage - 1) * itemsPerPage;
     const pageItems = currentResults.slice(start, start + itemsPerPage);
-
     container.innerHTML = "";
 
     if (currentResults.length === 0) {
-        container.innerHTML = `
-            <div class="no-results">
-                <div class="no-results-icon">🔍</div>
-                <h3>No matching blood units found</h3>
-                <p>Try broadening your search or submit an urgent blood request.</p>
-                <button class="primary-btn" onclick="openModal('requestModal')">Request Emergency Blood</button>
-            </div>
+        const emptyDiv = document.createElement("div");
+        emptyDiv.className = "no-results";
+        emptyDiv.innerHTML = `
+            <div class="no-results-icon">🔍</div>
+            <h3>No matching blood units found</h3>
+            <p>Try broadening your search or submit an urgent blood request.</p>
+            <button class="primary-btn" data-action="open-request">Request Emergency Blood</button>
         `;
+        container.appendChild(emptyDiv);
         return;
     }
 
     pageItems.forEach((item, index) => {
         const card = document.createElement("div");
         card.className = "blood-result-card animate-fade-up";
-        card.style.animationDelay = `${index * 0.07}s`;
+        card.style.animationDelay = `${index * 0.06}s`;
 
-        const urgencyClass = item.units <= 2 ? "unit-critical" : item.units <= 5 ? "unit-low" : "unit-ok";
-        const urgencyLabel = item.units <= 2 ? "⚠️ Critically Low" : item.units <= 5 ? "⚡ Low Stock" : "✅ Available";
+        const unitsNum = Number(item.units) || 0;
+        const urgencyClass = unitsNum <= 2 ? "unit-critical" : unitsNum <= 5 ? "unit-low" : "unit-ok";
+        const urgencyLabel = unitsNum <= 2 ? "⚠️ Critically Low" : unitsNum <= 5 ? "⚡ Low Stock" : "✅ Available";
+        const unitsBgClass = unitsNum <= 2 ? "units-badge-critical" : unitsNum <= 5 ? "units-badge-low" : "units-badge-ok";
+        const typeIcon = item.type === "Blood Bank" ? "🏦" : item.type === "Hospital" ? "🏥" : "🩸";
+
+        const revealedPhone = revealedContacts.get(String(item.id));
+        const isDonor = item.type === "Donor";
+        let contactDisplay = "Contact on request";
+        let safeTelHref = "";
+
+        if (revealedPhone) {
+            contactDisplay = revealedPhone;
+            safeTelHref = bb.sanitizeTel(revealedPhone);
+        } else if (!isDonor && item.contact) {
+            contactDisplay = item.contact;
+            safeTelHref = bb.sanitizeTel(item.contact);
+        } else if (isDonor) {
+            contactDisplay = "🔒 Match request to reveal";
+        }
+
+        const verifiedBadge = item.verified
+            ? `Verified ${bb.escapeHtml(item.type)}`
+            : `Pending verification`;
+
+        const contactActionHtml = safeTelHref
+            ? `<a href="tel:${bb.escapeHtml(safeTelHref)}" class="call-btn" title="Call">📞 Call</a>`
+            : `<button type="button" class="call-btn reveal-contact-btn" data-action="reveal-contact" data-id="${bb.escapeHtml(item.id)}">🔓 Reveal</button>`;
 
         card.innerHTML = `
-            <div class="result-top">
-                <div class="result-header">
-                    <span class="blood-badge bg-${item.bloodGroup.replace("+","pos").replace("-","neg")}">${item.bloodGroup}</span>
-                    <span class="verified-tag">✓ ${item.type}</span>
+            <div class="rc-top-bar">
+                <span class="blood-badge">${bb.escapeHtml(item.bloodGroup)}</span>
+                <span class="units-badge ${unitsBgClass}">
+                    <span class="units-num">${bb.escapeHtml(unitsNum)}</span>
+                    <span class="units-label">Unit${unitsNum !== 1 ? "s" : ""}</span>
+                </span>
+                <span class="urgency-mini ${urgencyClass}">${urgencyLabel}</span>
+            </div>
+
+            <div class="rc-body">
+                <div class="rc-name-row">
+                    <span class="rc-type-icon">${typeIcon}</span>
+                    <h4 class="rc-name">${bb.escapeHtml(item.name)}</h4>
                 </div>
-                <div class="result-body">
-                    <h4>${item.name}</h4>
-                    <div class="result-meta">
-                        <span>📍 ${item.city} • ${item.distance}</span>
-                        <span class="${urgencyClass}">🩸 ${item.units} Unit${item.units !== 1 ? "s" : ""} • ${urgencyLabel}</span>
-                        <span class="last-updated">🕐 Updated ${item.lastUpdated || "recently"}</span>
+                <div class="rc-type-tag">${bb.escapeHtml(item.type)}</div>
+
+                <div class="rc-info-grid">
+                    <div class="rc-info-item">
+                        <span class="rc-info-icon">📍</span>
+                        <div>
+                            <span class="rc-info-label">Location</span>
+                            <span class="rc-info-val">${bb.escapeHtml(item.city)}</span>
+                        </div>
+                    </div>
+                    <div class="rc-info-item">
+                        <span class="rc-info-icon">📏</span>
+                        <div>
+                            <span class="rc-info-label">Distance</span>
+                            <span class="rc-info-val">${bb.escapeHtml(item.distance || "Enable GPS")}</span>
+                        </div>
+                    </div>
+                    <div class="rc-info-item">
+                        <span class="rc-info-icon">📞</span>
+                        <div>
+                            <span class="rc-info-label">Contact</span>
+                            <span class="rc-info-val rc-contact">${bb.escapeHtml(contactDisplay)}</span>
+                        </div>
+                    </div>
+                    <div class="rc-info-item">
+                        <span class="rc-info-icon">🕐</span>
+                        <div>
+                            <span class="rc-info-label">Updated</span>
+                            <span class="rc-info-val">${bb.escapeHtml(item.lastUpdated || "Recently")}</span>
+                        </div>
                     </div>
                 </div>
             </div>
-            <div class="result-actions">
-                <button class="req-unit-btn" onclick="prefillRequest('${item.bloodGroup}', '${item.name.replace(/'/g, "\\'")}', '${item.city}')">
-                    🩸 Request Unit
-                </button>
-                <a href="tel:${item.contact || ''}" class="call-btn" title="Call ${item.name}">📞</a>
+
+            <div class="rc-footer">
+                <div class="rc-verified">
+                    <span class="verified-dot"></span> ${verifiedBadge}
+                </div>
+                <div class="rc-actions">
+                    <button type="button" class="req-unit-btn" data-action="request-unit" data-id="${bb.escapeHtml(item.id)}">
+                        🩸 Request
+                    </button>
+                    ${contactActionHtml}
+                </div>
             </div>
         `;
         container.appendChild(card);
     });
 }
+
+// Delegated click handler for search results (XSS-safe)
+document.getElementById("searchResults")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    const action = btn.dataset.action;
+
+    if (action === "open-request") {
+        openModal("requestModal");
+        return;
+    }
+
+    const id = btn.dataset.id;
+    const item = currentResults.find(r => String(r.id) === String(id)) || bloodInventory.find(r => String(r.id) === String(id));
+    if (!item) return;
+
+    if (action === "request-unit") {
+        prefillRequest(item.bloodGroup, item.name, item.city);
+    } else if (action === "reveal-contact") {
+        if (!bb.isConfigured() || !bb.isAuthenticated()) {
+            showToast("Sign in and submit a matching blood request to reveal donor phone numbers.", "warning", 4500);
+            openModal("loginModal");
+            return;
+        }
+        btn.disabled = true;
+        btn.textContent = "⏳…";
+        try {
+            const contact = await bb.revealContact(item.id);
+            revealedContacts.set(String(item.id), contact);
+            renderPage();
+            showToast(`📞 Contact unlocked: ${contact}`, "success", 4000);
+        } catch (err) {
+            btn.disabled = false;
+            btn.textContent = "🔓 Reveal";
+            if (err.code === "REQUEST_MATCH_REQUIRED") {
+                showToast(err.message, "warning", 5000);
+                prefillRequest(item.bloodGroup, item.name, item.city);
+            } else {
+                showToast(err.message || "Unable to reveal contact.", "error");
+            }
+        }
+    }
+});
 
 function renderPagination() {
     const pagination = document.getElementById("pagination");
@@ -366,25 +527,26 @@ function renderPagination() {
     if (totalPages <= 1) { pagination.innerHTML = ""; return; }
 
     let html = "";
-    if (currentPage > 1) html += `<button class="page-btn" onclick="goToPage(${currentPage - 1})">‹ Prev</button>`;
+    if (currentPage > 1) html += `<button class="page-btn" data-page="${currentPage - 1}">‹ Prev</button>`;
     for (let i = 1; i <= totalPages; i++) {
-        html += `<button class="page-btn ${i === currentPage ? 'active' : ''}" onclick="goToPage(${i})">${i}</button>`;
+        html += `<button class="page-btn ${i === currentPage ? "active" : ""}" data-page="${i}">${i}</button>`;
     }
-    if (currentPage < totalPages) html += `<button class="page-btn" onclick="goToPage(${currentPage + 1})">Next ›</button>`;
+    if (currentPage < totalPages) html += `<button class="page-btn" data-page="${currentPage + 1}">Next ›</button>`;
     pagination.innerHTML = html;
 }
 
-window.goToPage = function(page) {
-    currentPage = page;
+document.getElementById("pagination")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-page]");
+    if (!btn) return;
+    currentPage = Number(btn.dataset.page) || 1;
     renderPage();
     renderPagination();
     document.getElementById("availability")?.scrollIntoView({ behavior: "smooth", block: "start" });
-};
+});
 
-/** Filter & search */
 function filterInventory() {
-    const group    = document.getElementById("searchBloodGroup").value;
-    const city     = document.getElementById("searchLocation").value.trim().toLowerCase();
+    const group      = document.getElementById("searchBloodGroup").value;
+    const city       = document.getElementById("searchLocation").value.trim().toLowerCase();
     const typeFilter = document.getElementById("searchType").value;
 
     const filtered = bloodInventory.filter(item => {
@@ -396,55 +558,90 @@ function filterInventory() {
 
     updateFilterChips(group, city, typeFilter);
     renderInventory(filtered);
+
+    const countEl = document.getElementById("resultCount");
+    if (countEl) {
+        const cityLabel  = city ? ` in <strong>${bb.escapeHtml(city.charAt(0).toUpperCase() + city.slice(1))}</strong>` : "";
+        const groupLabel = group !== "ALL" ? ` for <strong>${bb.escapeHtml(group)}</strong>` : "";
+        const typeLabel  = typeFilter !== "ALL" ? ` (${bb.escapeHtml(typeFilter)}s only)` : "";
+        countEl.innerHTML = `Found <strong>${filtered.length}</strong> result${filtered.length !== 1 ? "s" : ""}${groupLabel}${cityLabel}${typeLabel}`;
+    }
 }
 
 function updateFilterChips(group, city, type) {
     const container = document.getElementById("filterChips");
     if (!container) return;
     const chips = [];
-    if (group !== "ALL") chips.push(`<span class="chip" onclick="clearFilter('group')">🩸 ${group} ✕</span>`);
-    if (city)            chips.push(`<span class="chip" onclick="clearFilter('city')">📍 ${city} ✕</span>`);
-    if (type !== "ALL")  chips.push(`<span class="chip" onclick="clearFilter('type')">🏷️ ${type} ✕</span>`);
+    if (group !== "ALL") chips.push(`<span class="chip" data-clear="group">🩸 ${bb.escapeHtml(group)} ✕</span>`);
+    if (city)            chips.push(`<span class="chip" data-clear="city">📍 ${bb.escapeHtml(city)} ✕</span>`);
+    if (type !== "ALL")  chips.push(`<span class="chip" data-clear="type">🏷️ ${bb.escapeHtml(type)} ✕</span>`);
     container.innerHTML = chips.join("");
 }
 
-window.clearFilter = function(which) {
+document.getElementById("filterChips")?.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-clear]");
+    if (!chip) return;
+    const which = chip.dataset.clear;
     if (which === "group") document.getElementById("searchBloodGroup").value = "ALL";
     if (which === "city")  document.getElementById("searchLocation").value = "";
     if (which === "type")  document.getElementById("searchType").value = "ALL";
     filterInventory();
-};
+});
 
-/** Sort handler */
 document.getElementById("sortSelect")?.addEventListener("change", (e) => {
     const val = e.target.value;
-    let sorted = [...currentResults];
-    if (val === "units-desc")     sorted.sort((a, b) => b.units - a.units);
-    else if (val === "units-asc") sorted.sort((a, b) => a.units - b.units);
-    else if (val === "name-asc")  sorted.sort((a, b) => a.name.localeCompare(b.name));
-    else if (val === "distance-asc") sorted.sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
+    const sorted = [...currentResults];
+    if (val === "units-desc")       sorted.sort((a, b) => b.units - a.units);
+    else if (val === "units-asc")   sorted.sort((a, b) => a.units - b.units);
+    else if (val === "name-asc")    sorted.sort((a, b) => a.name.localeCompare(b.name));
+    else if (val === "distance-asc") {
+        sorted.sort((a, b) => {
+            const da = typeof a.distanceKm === "number" ? a.distanceKm : Number.POSITIVE_INFINITY;
+            const db = typeof b.distanceKm === "number" ? b.distanceKm : Number.POSITIVE_INFINITY;
+            return da - db;
+        });
+    }
     currentResults = sorted;
     currentPage = 1;
     renderPage();
     renderPagination();
 });
 
+document.getElementById("useLocationBtn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("useLocationBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Locating…"; }
+    try {
+        await bb.requestUserLocation();
+        refreshInventoryDistances();
+        document.getElementById("sortSelect").value = "distance-asc";
+        filterInventory();
+        currentResults.sort((a, b) => (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9));
+        renderPage();
+        showToast("📍 GPS location enabled — distances calculated via Haversine!", "success", 3500);
+    } catch (err) {
+        showToast(err.message || "Could not access GPS location.", "warning");
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "📍 Near Me"; }
+    }
+});
+
 document.getElementById("searchBloodBtn")?.addEventListener("click", filterInventory);
 document.getElementById("searchBloodGroup")?.addEventListener("change", filterInventory);
 document.getElementById("searchType")?.addEventListener("change", filterInventory);
-document.getElementById("searchLocation")?.addEventListener("input", debounce(filterInventory, 400));
+document.getElementById("searchLocation")?.addEventListener("input", debounce(filterInventory, 350));
 
 document.getElementById("resetSearchBtn")?.addEventListener("click", () => {
     document.getElementById("searchBloodGroup").value = "ALL";
     document.getElementById("searchLocation").value   = "";
     document.getElementById("searchType").value       = "ALL";
     document.getElementById("filterChips").innerHTML  = "";
+    document.querySelectorAll(".cqs-pill").forEach(p => p.classList.remove("active"));
+    document.querySelector(".cqs-pill[data-city='']")?.classList.add("active");
     renderInventory(bloodInventory);
     showToast("Filters cleared.", "info", 2000);
 });
 
-// Location autocomplete suggestions
-const knownCities = ["Delhi", "Mumbai", "Bangalore", "Pune", "Chennai", "Hyderabad", "Kolkata", "Jaipur", "Ahmedabad", "Surat", "Lucknow", "Chandigarh"];
+const knownCities = ["Delhi", "Mumbai", "Bangalore", "Pune", "Chennai", "Hyderabad", "Kolkata", "Jaipur", "Ahmedabad", "Surat", "Lucknow", "Chandigarh", "Bhopal", "Patna", "Nagpur", "Indore", "Visakhapatnam", "Coimbatore", "Kochi", "Guwahati", "Bhubaneswar", "Vadodara", "Ghaziabad"];
 
 document.getElementById("searchLocation")?.addEventListener("input", function () {
     const val = this.value.trim().toLowerCase();
@@ -456,17 +653,33 @@ document.getElementById("searchLocation")?.addEventListener("input", function ()
     if (matches.length === 0) { suggestionsEl.innerHTML = ""; suggestionsEl.classList.remove("show"); return; }
 
     suggestionsEl.innerHTML = matches.map(c =>
-        `<div class="suggestion-item" onclick="selectCity('${c}')">${c}</div>`
+        `<div class="suggestion-item" data-city="${bb.escapeHtml(c)}">${bb.escapeHtml(c)}</div>`
     ).join("");
     suggestionsEl.classList.add("show");
 });
 
-window.selectCity = function(city) {
+document.getElementById("locationSuggestions")?.addEventListener("click", (e) => {
+    const item = e.target.closest("[data-city]");
+    if (!item) return;
+    const city = item.dataset.city;
     document.getElementById("searchLocation").value = city;
     const suggestionsEl = document.getElementById("locationSuggestions");
     if (suggestionsEl) { suggestionsEl.innerHTML = ""; suggestionsEl.classList.remove("show"); }
+    document.querySelectorAll(".cqs-pill").forEach(p => {
+        p.classList.toggle("active", p.dataset.city === city);
+    });
     filterInventory();
-};
+});
+
+document.querySelectorAll(".cqs-pill").forEach(pill => {
+    pill.addEventListener("click", () => {
+        const city = pill.dataset.city;
+        document.getElementById("searchLocation").value = city;
+        document.querySelectorAll(".cqs-pill").forEach(p => p.classList.remove("active"));
+        pill.classList.add("active");
+        filterInventory();
+    });
+});
 
 document.addEventListener("click", (e) => {
     if (!e.target.closest(".input-group")) {
@@ -475,57 +688,135 @@ document.addEventListener("click", (e) => {
 });
 
 // ==========================================
-// 12. DONATION FORM — MULTI-STEP
+// 11. 56-DAY ELIGIBILITY LOCK & DONATE FORM
 // ==========================================
+function getCurrentLastDonationDate() {
+    const profile = bb.getProfile();
+    if (profile?.last_donation_at) return profile.last_donation_at;
+    if (!bb.isAuthenticated()) return localStorage.getItem("bb_guest_last_donation");
+    return null;
+}
+
+function updateDonateEligibilityUI() {
+    const banner = document.getElementById("eligibilityLockBanner");
+    const typeSelect = document.getElementById("donationType");
+    const completedOption = typeSelect?.querySelector('option[value="completed"]');
+    const check4 = document.getElementById("check4");
+
+    const elig = bb.getEligibilityStatus(getCurrentLastDonationDate());
+    if (banner) {
+        if (elig.locked) {
+            banner.style.display = "block";
+            banner.innerHTML = `⏳ <strong>56-Day Eligibility Lock Active:</strong> You last donated ${elig.daysSince} day(s) ago. Next eligible donation in <strong>${elig.daysRemaining} day(s)</strong> (${bb.escapeHtml(elig.nextEligibleAt?.toLocaleDateString("en-IN") || "")}).`;
+        } else {
+            banner.style.display = "none";
+            banner.textContent = "";
+        }
+    }
+    if (completedOption) {
+        completedOption.disabled = elig.locked;
+        if (elig.locked && typeSelect.value === "completed") {
+            typeSelect.value = "pledge";
+        }
+    }
+    if (check4 && elig.locked) {
+        check4.checked = false;
+        check4.disabled = true;
+    } else if (check4) {
+        check4.disabled = false;
+    }
+}
+
+function prefillDonateFormFromProfile() {
+    const profile = bb.getProfile();
+    const user = bb.getUser();
+    const draft = loadGuestJson("bb_draft_donate", {});
+
+    const nameEl = document.getElementById("donorName");
+    const bgEl   = document.getElementById("donorBloodGroup");
+    const cityEl = document.getElementById("donorCity");
+    const phEl   = document.getElementById("donorPhone");
+    const emEl   = document.getElementById("donorEmail");
+
+    if (nameEl && !nameEl.value) nameEl.value = profile?.full_name || draft.name || "";
+    if (bgEl && !bgEl.value)     bgEl.value   = profile?.blood_group || draft.bloodGroup || "";
+    if (cityEl && !cityEl.value) cityEl.value = profile?.city || draft.city || "";
+    if (phEl && !phEl.value)     phEl.value   = profile?.phone || draft.phone || "";
+    if (emEl && !emEl.value)     emEl.value   = profile?.email || user?.email || draft.email || "";
+}
+
+function saveDonateDraft() {
+    if (bb.isAuthenticated()) return;
+    persist("bb_draft_donate", {
+        name: document.getElementById("donorName")?.value || "",
+        bloodGroup: document.getElementById("donorBloodGroup")?.value || "",
+        city: document.getElementById("donorCity")?.value || "",
+        phone: document.getElementById("donorPhone")?.value || "",
+        email: document.getElementById("donorEmail")?.value || ""
+    });
+}
+
+["donorName", "donorBloodGroup", "donorCity", "donorPhone", "donorEmail"].forEach(id => {
+    document.getElementById(id)?.addEventListener("input", debounce(saveDonateDraft, 300));
+});
+
 function showDonateStep(step) {
-    donateFormStep = step;
     document.querySelectorAll(".form-page").forEach(p => p.classList.remove("active"));
     document.getElementById(`donateStep${step}`)?.classList.add("active");
 
-    // Update progress dots
     document.querySelectorAll(".form-step").forEach(s => {
-        const sNum = parseInt(s.dataset.step);
+        const sNum = parseInt(s.dataset.step, 10);
         s.classList.toggle("active", sNum === step);
         s.classList.toggle("done", sNum < step);
     });
 
-    // Populate review on step 3
+    if (step === 1) {
+        prefillDonateFormFromProfile();
+        updateDonateEligibilityUI();
+    }
     if (step === 3) populateDonationReview();
 }
 
 function populateDonationReview() {
     const reviewEl = document.getElementById("donationReview");
     if (!reviewEl) return;
-    const name   = document.getElementById("donorName").value;
-    const bg     = document.getElementById("donorBloodGroup").value;
-    const city   = document.getElementById("donorCity").value;
-    const phone  = document.getElementById("donorPhone").value;
-    const type   = document.getElementById("donationType").value;
+    const name  = document.getElementById("donorName").value;
+    const bg    = document.getElementById("donorBloodGroup").value;
+    const city  = document.getElementById("donorCity").value;
+    const phone = document.getElementById("donorPhone").value;
+    const type  = document.getElementById("donationType").value;
     const typeLabels = { completed: "✅ Donated Today", pledge: "📌 Voluntary Donor", camp: "🏕️ Camp Donation" };
 
     reviewEl.innerHTML = `
-        <div class="review-row"><span>Name</span><strong>${name}</strong></div>
-        <div class="review-row"><span>Blood Group</span><strong>${bg}</strong></div>
-        <div class="review-row"><span>City</span><strong>${city}</strong></div>
-        <div class="review-row"><span>Phone</span><strong>${phone}</strong></div>
-        <div class="review-row"><span>Status</span><strong>${typeLabels[type] || type}</strong></div>
+        <div class="review-row"><span>Name</span><strong>${bb.escapeHtml(name)}</strong></div>
+        <div class="review-row"><span>Blood Group</span><strong>${bb.escapeHtml(bg)}</strong></div>
+        <div class="review-row"><span>City</span><strong>${bb.escapeHtml(city)}</strong></div>
+        <div class="review-row"><span>Phone</span><strong>${bb.escapeHtml(phone)}</strong></div>
+        <div class="review-row"><span>Status</span><strong>${bb.escapeHtml(typeLabels[type] || type)}</strong></div>
     `;
 }
 
 function validateDonateStep1() {
-    let valid = true;
     const name  = document.getElementById("donorName").value.trim();
     const bg    = document.getElementById("donorBloodGroup").value;
     const city  = document.getElementById("donorCity").value.trim();
     const phone = document.getElementById("donorPhone").value.trim();
+    const type  = document.getElementById("donationType").value;
 
     document.getElementById("donorNameErr").textContent  = !name ? "Name is required." : "";
     document.getElementById("donorBGErr").textContent    = !bg   ? "Please select a blood group." : "";
     document.getElementById("donorCityErr").textContent  = !city ? "City is required." : "";
     document.getElementById("donorPhoneErr").textContent = !phone ? "Phone is required." : (!isValidPhone(phone) ? "Enter a valid phone number." : "");
 
-    if (!name || !bg || !city || !phone || !isValidPhone(phone)) valid = false;
-    return valid;
+    if (type === "completed") {
+        const elig = bb.getEligibilityStatus(getCurrentLastDonationDate());
+        if (elig.locked) {
+            showToast(`56-day lock active (${elig.daysRemaining} day(s) left). Choose Pledge or Camp instead.`, "warning", 4500);
+            return false;
+        }
+    }
+
+    return Boolean(name && bg && city && phone && isValidPhone(phone));
 }
 
 function validateDonateStep2() {
@@ -539,7 +830,6 @@ document.getElementById("donateStep1Next")?.addEventListener("click", () => {
     if (validateDonateStep1()) showDonateStep(2);
     else showToast("Please fill all required fields correctly.", "error", 3000);
 });
-
 document.getElementById("donateStep2Back")?.addEventListener("click", () => showDonateStep(1));
 document.getElementById("donateStep2Next")?.addEventListener("click", () => {
     if (validateDonateStep2()) showDonateStep(3);
@@ -547,87 +837,121 @@ document.getElementById("donateStep2Next")?.addEventListener("click", () => {
 });
 document.getElementById("donateStep3Back")?.addEventListener("click", () => showDonateStep(2));
 
-// Show/hide camp date input
 document.getElementById("donationType")?.addEventListener("change", (e) => {
     const campGroup = document.getElementById("campDateGroup");
     if (campGroup) campGroup.style.display = e.target.value === "camp" ? "block" : "none";
 });
 
 // ==========================================
-// 13. DONATION FORM SUBMIT
+// 12. DONATION SUBMIT (DB RPC + GUEST FALLBACK)
 // ==========================================
-document.getElementById("donateForm")?.addEventListener("submit", (e) => {
+document.getElementById("donateForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-
-    const name       = document.getElementById("donorName").value.trim();
-    const bloodGroup = document.getElementById("donorBloodGroup").value;
-    const city       = document.getElementById("donorCity").value.trim();
-    const phone      = document.getElementById("donorPhone").value.trim();
+    const name         = document.getElementById("donorName").value.trim();
+    const bloodGroup   = document.getElementById("donorBloodGroup").value;
+    const city         = document.getElementById("donorCity").value.trim();
+    const phone        = document.getElementById("donorPhone").value.trim();
     const donationType = document.getElementById("donationType").value;
-    const submitBtn  = document.getElementById("donateSubmitBtn");
+    const submitBtn    = document.getElementById("donateSubmitBtn");
 
-    // Animate button
     submitBtn.textContent = "⏳ Processing…";
     submitBtn.disabled = true;
 
-    setTimeout(() => {
-        // Add donor to live inventory
-        bloodInventory.unshift({
-            id: Date.now(),
-            name: `${name} (Verified Donor)`,
+    try {
+        const result = await bb.submitDonation({
+            fullName: name,
             bloodGroup,
             city,
-            units: 1,
-            distance: "1.2 km",
-            type: "Donor",
-            contact: phone,
-            lastUpdated: "Just now"
+            phone,
+            donationType
         });
-        persist("bb_inventory", bloodInventory);
-        renderInventory(bloodInventory);
 
+        localStorage.removeItem("bb_draft_donate");
         closeModal("donateModal");
         e.target.reset();
         showDonateStep(1);
-        submitBtn.textContent = "🩸 Submit & Unlock Reward";
-        submitBtn.disabled = false;
 
-        if (donationType === "completed") {
-            const voucherCode = generateVoucherCode();
-            const expiry = getExpiryDate();
-            const newVoucher = {
-                code: voucherCode,
-                donorName: name,
+        if (result.mode === "supabase") {
+            await syncFromDatabase();
+            if (result.voucher) {
+                showRewardModal({
+                    code: result.voucher.code,
+                    qrToken: result.voucher.qr_token,
+                    donorName: result.voucher.donor_name,
+                    expiry: new Date(result.voucher.expires_at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })
+                });
+            } else {
+                showToast(`🩸 Thank you, ${name}! Your ${bloodGroup} donor status is synced to Blood Bridge.`, "success", 5000);
+            }
+        } else {
+            // Guest/offline draft fallback
+            const cityCoords = bb.getFallbackCityCoords(city);
+            const fallbackItem = {
+                id: `guest-${Date.now()}`,
+                name: `${name} (Guest Donor Draft)`,
                 bloodGroup,
                 city,
-                date: new Date().toLocaleDateString("en-IN"),
-                expiry,
-                redeemed: false
+                units: 1,
+                lat: bb.getUserCoords()?.lat ?? cityCoords?.lat ?? null,
+                lng: bb.getUserCoords()?.lng ?? cityCoords?.lng ?? null,
+                type: "Donor",
+                contact: null,
+                contactProtected: true,
+                lastUpdated: "Just now",
+                verified: false
             };
+            const dist = bb.computeItemDistance(fallbackItem);
+            fallbackItem.distanceKm = dist.km;
+            fallbackItem.distance = dist.label;
+            bloodInventory.unshift(fallbackItem);
+            renderInventory(bloodInventory);
 
-            userVouchers.unshift(newVoucher);
-            persist("bb_vouchers", userVouchers);
-            updateWalletUI();
-
-            // Populate reward modal
-            document.getElementById("rewardDonorName").textContent = name;
-            document.getElementById("generatedVoucherCode").textContent = voucherCode;
-            const expiryEl = document.getElementById("voucherExpiry");
-            if (expiryEl) expiryEl.textContent = `Valid until: ${expiry}`;
-
-            // Trigger confetti
-            launchConfetti();
-            openModal("rewardModal");
-        } else if (donationType === "camp") {
-            showToast(`🏕️ ${name}, your donation is scheduled. We'll remind you before the camp!`, "success", 5000);
-        } else {
-            showToast(`🩸 Thank you, ${name}! You are now registered as a voluntary ${bloodGroup} donor in ${city}.`, "success", 5000);
+            if (donationType === "completed") {
+                const voucherCode = generateGuestVoucherCode();
+                const expiry = getExpiryDate();
+                const guestPass = {
+                    code: voucherCode,
+                    qrToken: voucherCode,
+                    donorName: name,
+                    bloodGroup,
+                    city,
+                    date: new Date().toLocaleDateString("en-IN"),
+                    expiry,
+                    redeemed: false,
+                    isGuestDraft: true
+                };
+                userVouchers.unshift(guestPass);
+                persist("bb_guest_vouchers", userVouchers);
+                updateWalletUI();
+                showRewardModal({ code: voucherCode, qrToken: voucherCode, donorName: name, expiry });
+                showToast("Saved locally as guest draft. Sign in to issue a verified server voucher.", "info", 5500);
+            } else {
+                showToast(`🩸 Saved local donor draft for ${name}. Sign in to publish to the live network.`, "info", 4500);
+            }
         }
-    }, 800);
+    } catch (err) {
+        showToast(err.message || "Could not record donation.", "error", 5000);
+    } finally {
+        submitBtn.textContent = "🩸 Submit & Unlock Reward";
+        submitBtn.disabled = false;
+    }
 });
 
+function showRewardModal({ code, qrToken, donorName, expiry }) {
+    document.getElementById("rewardDonorName").textContent = donorName || "Hero";
+    document.getElementById("generatedVoucherCode").textContent = code;
+    const expiryEl = document.getElementById("voucherExpiry");
+    if (expiryEl) expiryEl.textContent = `Valid until: ${expiry}`;
+    const qrBox = document.getElementById("rewardQrBox");
+    if (qrBox) {
+        bb.renderQrCode(qrBox, bb.buildQrVerifyUrl(qrToken || code), 132);
+    }
+    launchConfetti();
+    openModal("rewardModal");
+}
+
 // ==========================================
-// 14. CONFETTI ANIMATION
+// 13. CONFETTI & VOUCHER SHARE
 // ==========================================
 function launchConfetti() {
     const wrapper = document.getElementById("confettiWrapper");
@@ -651,24 +975,29 @@ function launchConfetti() {
     setTimeout(() => { if (wrapper) wrapper.innerHTML = ""; }, 3000);
 }
 
-// ==========================================
-// 15. VOUCHER COPY & SHARE
-// ==========================================
+function copyTextSafe(text, toastMsg) {
+    if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(toastMsg, "success", 2500))
+            .catch(() => fallbackCopy(text, toastMsg));
+    } else {
+        fallbackCopy(text, toastMsg);
+    }
+}
+
+function fallbackCopy(text, toastMsg) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    showToast(toastMsg, "success", 2500);
+}
+
 function copyVoucherCode() {
     const code = document.getElementById("generatedVoucherCode")?.textContent;
     if (!code) return;
-    navigator.clipboard.writeText(code).then(() => {
-        showToast(`✅ Copied ${code} to clipboard!`, "success", 2500);
-    }).catch(() => {
-        // Fallback
-        const ta = document.createElement("textarea");
-        ta.value = code;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-        showToast(`✅ Copied ${code}!`, "success", 2500);
-    });
+    copyTextSafe(code, `✅ Copied ${code} to clipboard!`);
 }
 
 document.getElementById("copyVoucherBtn")?.addEventListener("click", copyVoucherCode);
@@ -676,27 +1005,27 @@ document.getElementById("copyInlineBtn")?.addEventListener("click", copyVoucherC
 
 document.getElementById("shareVoucherBtn")?.addEventListener("click", () => {
     const code = document.getElementById("generatedVoucherCode")?.textContent;
-    const text = `I just donated blood on Blood Bridge! 🩸 Use my referral code ${code} at any partner hospital for 1 FREE unit of blood. Join at bloodbridge.org`;
+    const url = bb.buildQrVerifyUrl(code);
+    const text = `I donated blood on Blood Bridge! 🩸 Assurance Pass Code: ${code}`;
     if (navigator.share) {
-        navigator.share({ title: "Blood Bridge — Free Blood Pass", text, url: "https://bloodbridge.org" })
-            .catch(() => copyToClipboard(text));
+        navigator.share({ title: "Blood Bridge — Free Blood Pass", text, url })
+            .catch(() => copyTextSafe(`${text} (${url})`, "Share text copied to clipboard!"));
     } else {
-        navigator.clipboard.writeText(text).then(() => showToast("Share text copied to clipboard!", "success"));
+        copyTextSafe(`${text} (${url})`, "Share text copied to clipboard!");
     }
 });
 
 // ==========================================
-// 16. WALLET — DONOR PASSES
+// 14. WALLET — DONOR PASSES & QR PREVIEW
 // ==========================================
 function updateWalletUI() {
-    const activeVouchers  = userVouchers.filter(v => !v.redeemed);
+    const activeVouchers = userVouchers.filter(v => !v.redeemed && v.status !== "expired" && v.status !== "revoked");
     const badgeEl = document.getElementById("creditCountBadge");
     if (badgeEl) {
         badgeEl.textContent = activeVouchers.length;
         badgeEl.classList.toggle("badge-pulse", activeVouchers.length > 0);
     }
 
-    // Summary
     const summaryEl = document.getElementById("walletSummary");
     if (summaryEl) {
         summaryEl.innerHTML = `
@@ -718,7 +1047,6 @@ function renderWalletTab(tab) {
     if (tab === "active")   list = userVouchers.filter(v => !v.redeemed);
     if (tab === "redeemed") list = userVouchers.filter(v => v.redeemed);
 
-    // Update tab UI
     document.querySelectorAll(".wallet-tab").forEach(t => {
         t.classList.toggle("active", t.dataset.tab === tab);
     });
@@ -728,108 +1056,150 @@ function renderWalletTab(tab) {
             <div class="wallet-empty">
                 <div class="wallet-empty-icon">🎟️</div>
                 <p>${tab === "active" ? "No active passes. Donate blood to earn one!" : "No redeemed passes yet."}</p>
-                ${tab === "active" ? `<button class="primary-btn" onclick="closeModal('walletModal'); openModal('donateModal');">Donate Now</button>` : ""}
+                ${tab === "active" ? `<button class="primary-btn" data-wallet-action="donate">Donate Now</button>` : ""}
             </div>
         `;
         return;
     }
 
-    walletContentEl.innerHTML = list.map(v => `
+    walletContentEl.innerHTML = list.map((v, idx) => `
         <div class="wallet-item ${v.redeemed ? "redeemed" : ""}">
             <div class="wallet-item-info">
-                <h4>🎟️ 1 Free Blood Unit (${v.bloodGroup})</h4>
-                <p class="wallet-code">Code: <strong>${v.code}</strong></p>
-                <p class="wallet-meta">Issued: ${v.date} • Expires: ${v.expiry || "N/A"}</p>
-                <p class="wallet-meta">Donor: ${v.donorName} • ${v.city || ""}</p>
+                <h4>🎟️ 1 Free Blood Unit (${bb.escapeHtml(v.bloodGroup)}) ${v.isGuestDraft ? '<span class="guest-tag">Offline Draft</span>' : ""}</h4>
+                <p class="wallet-code">Code: <strong>${bb.escapeHtml(v.code)}</strong></p>
+                <p class="wallet-meta">Issued: ${bb.escapeHtml(v.date)} • Expires: ${bb.escapeHtml(v.expiry || "N/A")}</p>
+                <p class="wallet-meta">Donor: ${bb.escapeHtml(v.donorName)} • ${bb.escapeHtml(v.city || "")}</p>
                 <p class="wallet-perks">🩺 Free CBC Checkup • 💊 20% Pharmacy Discount</p>
+                <div class="wallet-qr-slot" id="walletQr-${idx}" style="display:none; margin-top:10px;"></div>
             </div>
             <div class="wallet-item-actions">
                 ${v.redeemed
                     ? `<span class="redeemed-badge">✓ REDEEMED</span>`
-                    : `<button class="req-unit-btn" onclick="useVoucherInRequest('${v.code}', '${v.bloodGroup}')">Redeem</button>
-                       <button class="copy-btn" onclick="copyCode('${v.code}')">📋</button>`
+                    : `<button type="button" class="req-unit-btn" data-wallet-action="redeem" data-code="${bb.escapeHtml(v.code)}" data-bg="${bb.escapeHtml(v.bloodGroup)}">Redeem</button>
+                       <button type="button" class="copy-btn" data-wallet-action="qr" data-idx="${idx}" data-token="${bb.escapeHtml(v.qrToken || v.code)}" title="Show QR Pass">QR</button>
+                       <button type="button" class="copy-btn" data-wallet-action="copy" data-code="${bb.escapeHtml(v.code)}" title="Copy Code">📋</button>`
                 }
             </div>
         </div>
     `).join("");
 }
 
-window.copyCode = function(code) {
-    navigator.clipboard.writeText(code).then(() => showToast(`Copied ${code}!`, "success", 2000));
-};
+document.getElementById("walletContent")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-wallet-action]");
+    if (!btn) return;
+    const action = btn.dataset.walletAction;
 
-// Wallet tabs
+    if (action === "donate") {
+        closeModal("walletModal");
+        showDonateStep(1);
+        openModal("donateModal");
+    } else if (action === "copy") {
+        copyTextSafe(btn.dataset.code, `Copied ${btn.dataset.code}!`);
+    } else if (action === "redeem") {
+        useVoucherInRequest(btn.dataset.code, btn.dataset.bg);
+    } else if (action === "qr") {
+        const slot = document.getElementById(`walletQr-${btn.dataset.idx}`);
+        if (!slot) return;
+        const showing = slot.style.display !== "none";
+        slot.style.display = showing ? "none" : "block";
+        if (!showing && !slot.hasChildNodes()) {
+            bb.renderQrCode(slot, bb.buildQrVerifyUrl(btn.dataset.token), 116);
+        }
+    }
+});
+
 document.querySelectorAll(".wallet-tab").forEach(tab => {
     tab.addEventListener("click", () => renderWalletTab(tab.dataset.tab));
 });
 
 // ==========================================
-// 17. REQUEST BLOOD FORM
+// 15. REQUEST BLOOD & ATOMIC VOUCHER REDEMPTION
 // ==========================================
-window.prefillRequest = function(bloodGroup, hospital, city) {
+function prefillRequest(bloodGroup, hospital, city) {
     const bgEl = document.getElementById("reqBloodGroup");
     const hospEl = document.getElementById("reqHospital");
     if (bgEl) bgEl.value = bloodGroup;
     if (hospEl && hospital) hospEl.value = `${hospital}, ${city}`;
 
-    // Auto-fill active voucher
     const activePass = userVouchers.find(v => !v.redeemed);
     if (activePass) {
         const voucherInput = document.getElementById("redeemVoucherInput");
         const voucherHint  = document.getElementById("voucherHint");
         if (voucherInput) voucherInput.value = activePass.code;
-        if (voucherHint)  voucherHint.textContent = `✅ Active pass (${activePass.code}) auto-applied for 1 Free Unit!`;
-        voucherHint?.classList.add("hint-success");
+        if (voucherHint) {
+            voucherHint.textContent = `✅ Active pass (${activePass.code}) auto-applied for 1 Free Unit!`;
+            voucherHint.classList.remove("hint-error");
+            voucherHint.classList.add("hint-success");
+        }
     }
     openModal("requestModal");
-};
+}
 
-window.useVoucherInRequest = function(code, bloodGroup) {
+function useVoucherInRequest(code, bloodGroup) {
     closeModal("walletModal");
     const bgEl = document.getElementById("reqBloodGroup");
     const vcEl = document.getElementById("redeemVoucherInput");
     const hintEl = document.getElementById("voucherHint");
     if (bgEl) bgEl.value = bloodGroup;
     if (vcEl) vcEl.value = code;
-    if (hintEl) { hintEl.textContent = `✅ Pass (${code}) applied — 1 Free Unit unlocked!`; hintEl.classList.add("hint-success"); }
+    if (hintEl) {
+        hintEl.textContent = `✅ Pass (${code}) applied — 1 Free Unit unlocked!`;
+        hintEl.classList.remove("hint-error");
+        hintEl.classList.add("hint-success");
+    }
     openModal("requestModal");
-};
+}
 
-// Verify voucher button
-document.getElementById("verifyVoucherBtn")?.addEventListener("click", () => {
+document.getElementById("verifyVoucherBtn")?.addEventListener("click", async () => {
     const code = document.getElementById("redeemVoucherInput").value.trim().toUpperCase();
     const hintEl = document.getElementById("voucherHint");
     if (!code) { showToast("Enter a voucher code to verify.", "warning"); return; }
 
+    if (bb.isConfigured() && bb.isAuthenticated()) {
+        hintEl.textContent = "⏳ Verifying with server…";
+        try {
+            const res = await bb.verifyVoucher(code);
+            if (!res?.ok) {
+                hintEl.textContent = `❌ ${res?.message || "Voucher not found."}`;
+                hintEl.className = "helper-text hint-error";
+            } else if (!res.valid) {
+                hintEl.textContent = `⚠️ Voucher status: ${res.voucher?.status || "inactive"}.`;
+                hintEl.className = "helper-text hint-error";
+            } else {
+                hintEl.textContent = `✅ Verified server pass for ${res.voucher.blood_group} blood!`;
+                hintEl.className = "helper-text hint-success";
+            }
+        } catch (err) {
+            hintEl.textContent = `❌ ${err.message}`;
+            hintEl.className = "helper-text hint-error";
+        }
+        return;
+    }
+
+    // Guest offline fallback verification
     const found = userVouchers.find(v => v.code === code);
     if (!found) {
-        hintEl.textContent = "❌ Voucher code not found.";
-        hintEl.classList.add("hint-error");
+        hintEl.textContent = "❌ Voucher code not found locally (sign in for cloud verification).";
+        hintEl.className = "helper-text hint-error";
     } else if (found.redeemed) {
         hintEl.textContent = "⚠️ This voucher has already been redeemed.";
-        hintEl.classList.remove("hint-success");
-        hintEl.classList.add("hint-error");
+        hintEl.className = "helper-text hint-error";
     } else {
-        hintEl.textContent = `✅ Valid pass for ${found.bloodGroup} blood! 1 Free Unit will be applied.`;
-        hintEl.classList.remove("hint-error");
-        hintEl.classList.add("hint-success");
+        hintEl.textContent = `✅ Valid offline draft pass for ${found.bloodGroup} blood.`;
+        hintEl.className = "helper-text hint-success";
     }
 });
 
-// Request form submit
-document.getElementById("requestForm")?.addEventListener("submit", (e) => {
+document.getElementById("requestForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-
-    const patient  = document.getElementById("patientName").value.trim();
-    const group    = document.getElementById("reqBloodGroup").value;
-    const hospital = document.getElementById("reqHospital").value.trim();
-    const phone    = document.getElementById("reqContactPhone").value.trim();
-    const units    = document.getElementById("reqUnits").value;
+    const patient     = document.getElementById("patientName").value.trim();
+    const group       = document.getElementById("reqBloodGroup").value;
+    const hospital    = document.getElementById("reqHospital").value.trim();
+    const phone       = document.getElementById("reqContactPhone").value.trim();
+    const units       = document.getElementById("reqUnits").value;
     const enteredCode = document.getElementById("redeemVoucherInput").value.trim().toUpperCase();
-    const urgency  = document.querySelector('input[name="urgency"]:checked')?.value || "urgent";
+    const urgency     = document.querySelector('input[name="urgency"]:checked')?.value || "urgent";
 
-    // Basic validation
-    let valid = true;
     document.getElementById("patNameErr").textContent  = !patient  ? "Patient name required." : "";
     document.getElementById("reqBGErr").textContent    = !group    ? "Blood group required."  : "";
     document.getElementById("reqHospErr").textContent  = !hospital ? "Hospital required."     : "";
@@ -843,43 +1213,72 @@ document.getElementById("requestForm")?.addEventListener("submit", (e) => {
     submitBtn.textContent = "⏳ Dispatching…";
     submitBtn.disabled = true;
 
-    setTimeout(() => {
+    try {
+        const res = await bb.submitBloodRequest({
+            patientName: patient,
+            bloodGroup: group,
+            hospitalName: hospital,
+            units,
+            urgency,
+            phone,
+            voucherCode: enteredCode
+        });
+
         let voucherApplied = false;
-        if (enteredCode) {
-            const vIdx = userVouchers.findIndex(v => v.code === enteredCode && !v.redeemed);
-            if (vIdx !== -1) {
-                userVouchers[vIdx].redeemed = true;
-                persist("bb_vouchers", userVouchers);
-                updateWalletUI();
-                voucherApplied = true;
-            } else {
-                showToast("⚠️ Invalid or already redeemed voucher. Request submitted at standard rate.", "warning", 4000);
+        if (res.mode === "supabase") {
+            voucherApplied = Boolean(res.voucherApplied);
+            if (res.voucherWarning) showToast(res.voucherWarning, "warning", 5000);
+            await syncVouchersFromDb();
+        } else {
+            // Guest draft fallback
+            const drafts = loadGuestJson("bb_draft_requests", []);
+            drafts.unshift({ patient, group, hospital, units, urgency, phone, createdAt: new Date().toISOString() });
+            persist("bb_draft_requests", drafts.slice(0, 10));
+            if (enteredCode) {
+                const vIdx = userVouchers.findIndex(v => v.code === enteredCode && !v.redeemed);
+                if (vIdx !== -1) {
+                    userVouchers[vIdx].redeemed = true;
+                    persist("bb_guest_vouchers", userVouchers);
+                    updateWalletUI();
+                    voucherApplied = true;
+                } else {
+                    showToast("⚠️ Voucher not found locally. Sign in to redeem cloud passes.", "warning", 4500);
+                }
             }
         }
 
-        // Populate confirm modal
-        const urgencyLabels = { critical: "🚨 Critical — within 2 hours", urgent: "⚠️ Urgent — within 24 hours", planned: "📅 Planned — scheduled dispatch" };
+        const urgencyLabels = {
+            critical: "🚨 Critical — within 2 hours",
+            urgent: "⚠️ Urgent — within 24 hours",
+            planned: "📅 Planned — scheduled dispatch"
+        };
         const confirmMsg = document.getElementById("confirmModalMsg");
         if (confirmMsg) {
             confirmMsg.innerHTML = `
-                <strong>${units} unit(s) of ${group} blood</strong> requested for <strong>${patient}</strong>
-                at <strong>${hospital}</strong>.<br>
-                Priority: ${urgencyLabels[urgency]}<br>
-                ${voucherApplied ? `<span class="voucher-applied-tag">✅ Voucher redeemed — 1 Free Unit applied!</span>` : ""}
+                <strong>${bb.escapeHtml(units)} unit(s) of ${bb.escapeHtml(group)} blood</strong> requested for <strong>${bb.escapeHtml(patient)}</strong>
+                at <strong>${bb.escapeHtml(hospital)}</strong>.<br>
+                Priority: ${bb.escapeHtml(urgencyLabels[urgency] || urgency)}<br>
+                ${voucherApplied ? `<span class="voucher-applied-tag">✅ Voucher redeemed atomically — 1 Free Unit applied!</span>` : ""}
+                ${res.mode === "guest" ? `<br><small style="color:var(--text-muted);">Saved locally as guest draft. Sign in for live hospital dispatch.</small>` : ""}
             `;
         }
 
         closeModal("requestModal");
         e.target.reset();
-        document.getElementById("voucherHint").textContent = "Have a Donor Pass? Enter your code to waive unit charges.";
-        document.getElementById("voucherHint").className = "helper-text";
+        const hintEl = document.getElementById("voucherHint");
+        if (hintEl) {
+            hintEl.textContent = "Have a Donor Pass? Enter your code to waive unit charges.";
+            hintEl.className = "helper-text";
+        }
+        openModal("confirmModal");
+    } catch (err) {
+        showToast(err.message || "Could not submit blood request.", "error", 5000);
+    } finally {
         submitBtn.textContent = "🚨 Submit Blood Request";
         submitBtn.disabled = false;
-        openModal("confirmModal");
-    }, 900);
+    }
 });
 
-// Urgency radio visual effect
 document.querySelectorAll('input[name="urgency"]').forEach(radio => {
     radio.addEventListener("change", () => {
         document.querySelectorAll(".urgency-pill").forEach(p => p.classList.remove("selected"));
@@ -888,34 +1287,34 @@ document.querySelectorAll('input[name="urgency"]').forEach(radio => {
 });
 
 // ==========================================
-// 18. LOGIN / REGISTER MODAL
+// 16. AUTH MODAL (SUPABASE AUTH + CLOUD CONFIG)
 // ==========================================
-document.getElementById("tabLogin")?.addEventListener("click", () => {
-    document.getElementById("loginFormWrap").style.display = "block";
-    document.getElementById("registerFormWrap").style.display = "none";
-    document.getElementById("tabLogin").classList.add("active");
-    document.getElementById("tabRegister").classList.remove("active");
-});
+function switchAuthTab(tab) {
+    const loginWrap = document.getElementById("loginFormWrap");
+    const regWrap   = document.getElementById("registerFormWrap");
+    const otpWrap   = document.getElementById("phoneOtpWrap");
+    if (loginWrap) loginWrap.style.display = tab === "login" ? "block" : "none";
+    if (regWrap)   regWrap.style.display   = tab === "register" ? "block" : "none";
+    if (otpWrap)   otpWrap.style.display   = tab === "otp" ? "block" : "none";
 
-document.getElementById("tabRegister")?.addEventListener("click", () => {
-    document.getElementById("loginFormWrap").style.display = "none";
-    document.getElementById("registerFormWrap").style.display = "block";
-    document.getElementById("tabRegister").classList.add("active");
-    document.getElementById("tabLogin").classList.remove("active");
-});
+    document.getElementById("tabLogin")?.classList.toggle("active", tab === "login");
+    document.getElementById("tabRegister")?.classList.toggle("active", tab === "register");
+    document.getElementById("tabPhoneOtp")?.classList.toggle("active", tab === "otp");
+}
 
-// Password visibility toggle
+document.getElementById("tabLogin")?.addEventListener("click", () => switchAuthTab("login"));
+document.getElementById("tabRegister")?.addEventListener("click", () => switchAuthTab("register"));
+document.getElementById("tabPhoneOtp")?.addEventListener("click", () => switchAuthTab("otp"));
+
 document.getElementById("toggleLoginPw")?.addEventListener("click", () => {
     const pwEl = document.getElementById("loginPassword");
-    pwEl.type = pwEl.type === "password" ? "text" : "password";
+    if (pwEl) pwEl.type = pwEl.type === "password" ? "text" : "password";
 });
-
 document.getElementById("toggleRegPw")?.addEventListener("click", () => {
     const pwEl = document.getElementById("regPassword");
-    pwEl.type = pwEl.type === "password" ? "text" : "password";
+    if (pwEl) pwEl.type = pwEl.type === "password" ? "text" : "password";
 });
 
-// Password strength meter
 document.getElementById("regPassword")?.addEventListener("input", (e) => {
     const val = e.target.value;
     const fillEl = document.getElementById("pwFill");
@@ -923,9 +1322,9 @@ document.getElementById("regPassword")?.addEventListener("input", (e) => {
     if (!fillEl || !labelEl) return;
 
     let strength = 0;
-    if (val.length >= 8)      strength++;
-    if (/[A-Z]/.test(val))    strength++;
-    if (/[0-9]/.test(val))    strength++;
+    if (val.length >= 8) strength++;
+    if (/[A-Z]/.test(val)) strength++;
+    if (/[0-9]/.test(val)) strength++;
     if (/[^A-Za-z0-9]/.test(val)) strength++;
 
     const levels = [
@@ -933,7 +1332,7 @@ document.getElementById("regPassword")?.addEventListener("input", (e) => {
         { label: "Weak",   color: "#ef4444", width: "25%" },
         { label: "Fair",   color: "#f97316", width: "50%" },
         { label: "Good",   color: "#eab308", width: "75%" },
-        { label: "Strong", color: "#16a34a", width: "100%" },
+        { label: "Strong", color: "#16a34a", width: "100%" }
     ];
     const lvl = levels[strength] || levels[0];
     fillEl.style.width = lvl.width;
@@ -942,55 +1341,254 @@ document.getElementById("regPassword")?.addEventListener("input", (e) => {
     labelEl.style.color = lvl.color;
 });
 
-// Login form submit
-document.getElementById("loginForm")?.addEventListener("submit", (e) => {
+document.getElementById("googleAuthBtn")?.addEventListener("click", async () => {
+    try {
+        await bb.signInWithGoogle();
+    } catch (err) {
+        showToast(err.message || "Google OAuth failed.", "error", 4500);
+        document.getElementById("cloudConfigDetails")?.setAttribute("open", "true");
+    }
+});
+
+document.getElementById("loginForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const email = document.getElementById("loginEmail").value.trim();
-    const role  = document.getElementById("loginRole").value;
+    const pw    = document.getElementById("loginPassword").value;
+    const errEl = document.getElementById("loginEmailErr");
+    const btn   = document.getElementById("loginSubmitBtn");
 
-    if (!email || !isValidEmail(email)) {
-        document.getElementById("loginEmailErr").textContent = "Enter a valid email address.";
+    if (!email || !isValidEmail(email) || !pw) {
+        if (errEl) errEl.textContent = "Enter a valid email and password.";
         return;
     }
-    document.getElementById("loginEmailErr").textContent = "";
+    if (errEl) errEl.textContent = "";
 
-    // Mock login — store session
-    currentUser = { email, role };
-    persist("bb_user", currentUser);
-
-    // Update nav button
-    const loginBtnText = document.getElementById("loginBtnText");
-    if (loginBtnText) loginBtnText.textContent = role;
-
-    closeModal("loginModal");
-    showToast(`✅ Signed in as ${role}: ${email}`, "success", 4000);
+    btn.disabled = true;
+    btn.textContent = "⏳ Signing in…";
+    try {
+        await bb.signInWithPassword(email, pw);
+        closeModal("loginModal");
+        showToast(`✅ Signed in as ${email}`, "success", 3500);
+    } catch (err) {
+        showToast(err.message || "Sign in failed.", "error", 4500);
+        if (!bb.isConfigured()) document.getElementById("cloudConfigDetails")?.setAttribute("open", "true");
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "Sign In";
+    }
 });
 
-// Register form submit
-document.getElementById("registerForm")?.addEventListener("submit", (e) => {
+document.getElementById("forgotPwLink")?.addEventListener("click", async (e) => {
+    e.preventDefault();
+    const email = document.getElementById("loginEmail").value.trim();
+    if (!email || !isValidEmail(email)) {
+        showToast("Enter your email address first, then click Forgot password.", "warning");
+        return;
+    }
+    try {
+        await bb.sendPasswordReset(email);
+        showToast(`📧 Password reset link sent to ${email}`, "success", 5000);
+    } catch (err) {
+        showToast(err.message || "Could not send reset email.", "error");
+    }
+});
+
+document.getElementById("registerForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const name  = document.getElementById("regName").value.trim();
+    const role  = document.getElementById("regRole").value;
     const bg    = document.getElementById("regBloodGroup").value;
+    const city  = document.getElementById("regCity").value.trim();
     const email = document.getElementById("regEmail").value.trim();
     const pw    = document.getElementById("regPassword").value;
+    const btn   = document.getElementById("regSubmitBtn");
 
-    if (!name || !bg || !email || !isValidEmail(email) || pw.length < 8) {
-        showToast("Please fill all fields correctly. Password must be 8+ characters.", "error");
+    if (!name || !bg || !city || !email || !isValidEmail(email) || pw.length < 8) {
+        showToast("Please complete all fields (password min 8 chars).", "error");
         return;
     }
 
-    currentUser = { email, name, bloodGroup: bg, role: "Donor" };
-    persist("bb_user", currentUser);
-
-    const loginBtnText = document.getElementById("loginBtnText");
-    if (loginBtnText) loginBtnText.textContent = name;
-
-    closeModal("loginModal");
-    showToast(`🎉 Welcome, ${name}! Your account has been created. You're a registered ${bg} donor!`, "success", 5000);
+    btn.disabled = true;
+    btn.textContent = "⏳ Creating account…";
+    try {
+        const res = await bb.signUpWithPassword({ email, password: pw, fullName: name, bloodGroup: bg, city, role });
+        closeModal("loginModal");
+        if (res.session) {
+            showToast(`🎉 Welcome, ${name}! Profile synced to Supabase.`, "success", 5000);
+        } else {
+            showToast(`📧 Verification email sent to ${email}. Confirm to sign in.`, "info", 6000);
+        }
+    } catch (err) {
+        showToast(err.message || "Registration failed.", "error", 5000);
+        if (!bb.isConfigured()) document.getElementById("cloudConfigDetails")?.setAttribute("open", "true");
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "Create My Account";
+    }
 });
 
+document.getElementById("sendOtpBtn")?.addEventListener("click", async () => {
+    const phone = document.getElementById("otpPhone").value.trim();
+    if (!phone) { showToast("Enter phone in E.164 format e.g. +919876543210", "warning"); return; }
+    try {
+        await bb.sendPhoneOtp(phone);
+        document.getElementById("otpTokenGroup").style.display = "block";
+        document.getElementById("verifyOtpBtn").style.display = "block";
+        showToast("📱 OTP sent! Enter the 6-digit code.", "success");
+    } catch (err) {
+        showToast(err.message || "Could not send SMS OTP.", "error", 4500);
+    }
+});
+
+document.getElementById("phoneOtpForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const phone = document.getElementById("otpPhone").value.trim();
+    const token = document.getElementById("otpToken").value.trim();
+    try {
+        await bb.verifyPhoneOtp(phone, token);
+        closeModal("loginModal");
+        showToast("✅ Phone verified and signed in!", "success");
+    } catch (err) {
+        showToast(err.message || "Invalid OTP.", "error");
+    }
+});
+
+document.getElementById("signOutBtn")?.addEventListener("click", async () => {
+    await bb.signOut();
+    revealedContacts.clear();
+    closeModal("loginModal");
+    showToast("Signed out.", "info", 2500);
+});
+
+document.getElementById("saveCloudConfigBtn")?.addEventListener("click", async () => {
+    const url = document.getElementById("cfgSupabaseUrl").value.trim();
+    const key = document.getElementById("cfgSupabaseKey").value.trim();
+    if (!url || !key) {
+        showToast("Provide both Supabase Project URL and Anon Public Key.", "warning");
+        return;
+    }
+    const ok = await bb.saveRuntimeConfig(url, key);
+    if (ok) {
+        showToast("☁️ Supabase connected! Loading live data…", "success", 3500);
+        await syncFromDatabase();
+        startRealtimeListeners();
+        updateAuthUI();
+    } else {
+        showToast("Invalid Supabase URL or SDK not loaded.", "error");
+    }
+});
+
+function updateAuthUI() {
+    const user = bb.getUser();
+    const profile = bb.getProfile();
+    const loginBtnText = document.getElementById("loginBtnText");
+    const signedInWrap = document.getElementById("signedInProfileWrap");
+    const formsWrap    = document.getElementById("authFormsContainer");
+    const dot          = document.getElementById("cloudStatusDot");
+
+    if (dot) {
+        dot.textContent = bb.isConfigured() ? (user ? "Connected • Signed In" : "Connected") : "Guest / Local";
+        dot.classList.toggle("connected", bb.isConfigured());
+    }
+
+    const cfg = window.BLOOD_BRIDGE_CONFIG || {};
+    const urlInput = document.getElementById("cfgSupabaseUrl");
+    const keyInput = document.getElementById("cfgSupabaseKey");
+    if (urlInput && !urlInput.value && cfg.SUPABASE_URL) urlInput.value = cfg.SUPABASE_URL;
+    if (keyInput && !keyInput.value && cfg.SUPABASE_ANON_KEY) keyInput.value = cfg.SUPABASE_ANON_KEY;
+
+    if (user) {
+        const displayName = profile?.full_name || user.email || profile?.role || "Account";
+        if (loginBtnText) loginBtnText.textContent = displayName.split(" ")[0];
+        if (signedInWrap) signedInWrap.style.display = "block";
+        if (formsWrap)    formsWrap.style.display = "none";
+
+        const roleBadge = document.getElementById("profileRoleBadge");
+        if (roleBadge) roleBadge.textContent = `👤 ${(profile?.role || "donor").toUpperCase()} ACCOUNT`;
+        document.getElementById("profileDisplayName").textContent = displayName;
+        document.getElementById("profileDisplayEmail").textContent = user.email || profile?.phone || "";
+
+        const summaryCard = document.getElementById("profileSummaryCard");
+        if (summaryCard) {
+            summaryCard.innerHTML = `
+                <div class="review-row"><span>Role</span><strong>${bb.escapeHtml((profile?.role || "donor").toUpperCase())}</strong></div>
+                <div class="review-row"><span>Blood Group</span><strong>${bb.escapeHtml(profile?.blood_group || "Not set")}</strong></div>
+                <div class="review-row"><span>City</span><strong>${bb.escapeHtml(profile?.city || "Not set")}</strong></div>
+                <div class="review-row"><span>Verification</span><strong>${bb.escapeHtml(profile?.verification_status || "pending")}</strong></div>
+            `;
+        }
+
+        const eligBox = document.getElementById("profileEligibilityBox");
+        if (eligBox) {
+            const elig = bb.getEligibilityStatus(profile?.last_donation_at);
+            eligBox.style.display = "block";
+            eligBox.innerHTML = elig.locked
+                ? `⏳ <strong>56-Day Lock:</strong> ${elig.daysRemaining} day(s) until next eligible donation.`
+                : `✅ <strong>Eligible to Donate:</strong> You can donate blood today.`;
+        }
+    } else {
+        if (loginBtnText) loginBtnText.textContent = "Login";
+        if (signedInWrap) signedInWrap.style.display = "none";
+        if (formsWrap)    formsWrap.style.display = "block";
+    }
+}
+
 // ==========================================
-// 19. TESTIMONIALS CAROUSEL
+// 17. DB SYNC & REALTIME SUBSCRIPTIONS
+// ==========================================
+async function syncVouchersFromDb() {
+    if (bb.isConfigured() && bb.isAuthenticated()) {
+        try {
+            const dbVouchers = await bb.fetchVouchers();
+            if (Array.isArray(dbVouchers)) {
+                userVouchers = dbVouchers;
+                updateWalletUI();
+                return;
+            }
+        } catch (err) {
+            console.warn("[BloodBridge] Voucher sync error:", err.message);
+        }
+    }
+    userVouchers = loadGuestJson("bb_guest_vouchers", []);
+    updateWalletUI();
+}
+
+async function syncFromDatabase() {
+    const invRes = await bb.fetchInventory(defaultInventory);
+    bloodInventory = invRes.items;
+    filterInventory();
+    await syncVouchersFromDb();
+
+    if (bb.isConfigured()) {
+        const alerts = await bb.fetchCriticalAlerts(5);
+        alerts.reverse().forEach(a => pushAlertToBanner(a, false));
+    }
+}
+
+let realtimeUnsub = null;
+function startRealtimeListeners() {
+    if (realtimeUnsub) { realtimeUnsub(); realtimeUnsub = null; }
+    if (!bb.isConfigured()) return;
+
+    realtimeUnsub = bb.subscribeRealtime({
+        onAlert: (payload) => {
+            if (payload.new && (payload.new.urgency === "critical" || payload.new.urgency === "urgent")) {
+                pushAlertToBanner(payload.new, payload.eventType === "INSERT");
+            }
+        },
+        onInventory: async () => {
+            const invRes = await bb.fetchInventory(defaultInventory);
+            bloodInventory = invRes.items;
+            filterInventory();
+        },
+        onVoucher: async () => {
+            await syncVouchersFromDb();
+        }
+    });
+}
+
+// ==========================================
+// 18. TESTIMONIALS, FAQ, BINDINGS & SCROLL
 // ==========================================
 function initTestimonials() {
     const cards = document.querySelectorAll(".testimonial-card");
@@ -1010,36 +1608,25 @@ function initTestimonials() {
     }
 
     dotsEl.querySelectorAll(".testi-dot").forEach(dot => {
-        dot.addEventListener("click", () => showTesti(parseInt(dot.dataset.idx)));
+        dot.addEventListener("click", () => showTesti(parseInt(dot.dataset.idx, 10)));
     });
 
     showTesti(0);
     setInterval(() => showTesti((currentTesti + 1) % cards.length), 5000);
 }
 
-// ==========================================
-// 20. FAQ ACCORDION
-// ==========================================
 function initFAQ() {
     document.querySelectorAll(".faq-question").forEach(btn => {
         btn.addEventListener("click", () => {
             const item = btn.closest(".faq-item");
             const wasOpen = item.classList.contains("open");
-
-            // Close all
             document.querySelectorAll(".faq-item").forEach(i => i.classList.remove("open"));
-
-            // Toggle current
             if (!wasOpen) item.classList.add("open");
         });
     });
 }
 
-// ==========================================
-// 21. BUTTON BINDINGS
-// ==========================================
-// Donate buttons
-["openDonateBtn", "heroDonateBtn", "ctaDonateBtn", "footerDonateLink"].forEach(id => {
+["openDonateBtn", "heroDonateBtn", "ctaDonateBtn", "footerDonateLink", "step1Btn"].forEach(id => {
     document.getElementById(id)?.addEventListener("click", (e) => {
         e.preventDefault();
         showDonateStep(1);
@@ -1047,7 +1634,6 @@ function initFAQ() {
     });
 });
 
-// Request buttons
 ["aboutRequestBtn", "ctaRequestBtn", "footerRequestLink"].forEach(id => {
     document.getElementById(id)?.addEventListener("click", (e) => {
         e.preventDefault();
@@ -1055,7 +1641,6 @@ function initFAQ() {
     });
 });
 
-// Wallet buttons
 ["openWalletBtn", "footerWalletLink"].forEach(id => {
     document.getElementById(id)?.addEventListener("click", (e) => {
         e.preventDefault();
@@ -1064,36 +1649,24 @@ function initFAQ() {
     });
 });
 
-// Login button
-document.getElementById("openLoginBtn")?.addEventListener("click", () => openModal("loginModal"));
-document.getElementById("footerLoginLink")?.addEventListener("click", (e) => {
-    e.preventDefault();
-    openModal("loginModal");
+["openLoginBtn", "footerLoginLink"].forEach(id => {
+    document.getElementById(id)?.addEventListener("click", (e) => {
+        e.preventDefault();
+        updateAuthUI();
+        openModal("loginModal");
+    });
 });
 
-// Step 1 donate button in How It Works
-document.getElementById("step1Btn")?.addEventListener("click", (e) => {
-    e.preventDefault();
-    showDonateStep(1);
-    openModal("donateModal");
-});
-
-// ==========================================
-// 22. COMPATIBILITY SECTION — INTERACTIVITY
-// ==========================================
 document.querySelectorAll(".compat-card").forEach(card => {
     card.addEventListener("click", () => {
         const bg = card.dataset.bg;
         document.getElementById("searchBloodGroup").value = bg;
         filterInventory();
-        document.getElementById("availability").scrollIntoView({ behavior: "smooth" });
+        document.getElementById("availability")?.scrollIntoView({ behavior: "smooth" });
         showToast(`🔍 Filtering for ${bg} blood type…`, "info", 2500);
     });
 });
 
-// ==========================================
-// 23. ANIMATE SECTIONS ON SCROLL
-// ==========================================
 function initScrollAnimations() {
     const observer = new IntersectionObserver((entries) => {
         entries.forEach(entry => {
@@ -1110,39 +1683,31 @@ function initScrollAnimations() {
 }
 
 // ==========================================
-// 24. INITIALIZE APP
+// 19. INITIALIZE APP
 // ==========================================
-function initApp() {
-    // Apply dark mode
+async function initApp() {
     applyDarkMode(darkMode);
-
-    // Load user session
-    if (currentUser) {
-        const loginBtnText = document.getElementById("loginBtnText");
-        if (loginBtnText) loginBtnText.textContent = currentUser.name || currentUser.role;
-    }
-
-    // Initialize modules
     initTicker();
     initCounters();
     initTestimonials();
     initFAQ();
     initScrollAnimations();
 
-    // Render initial inventory
-    renderInventory(bloodInventory);
-    updateWalletUI();
-
-    // Set urgency radio default visual
     document.getElementById("urgUrgent")?.closest(".urgency-opt")?.querySelector(".urgency-pill")?.classList.add("selected");
 
-    // Live update ticker for inventory (simulate real-time)
-    setInterval(() => {
-        // Randomly update "lastUpdated" on a random item to simulate live data
-        const idx = Math.floor(Math.random() * bloodInventory.length);
-        bloodInventory[idx].lastUpdated = "Just now";
-        // Silently update without re-rendering unless actively displayed
-    }, 15000);
+    bb.onAuthChange(async () => {
+        updateAuthUI();
+        await syncVouchersFromDb();
+        startRealtimeListeners();
+    });
 
-    console.log("🩸 Blood Bridge v2.0 loaded successfully.");
+    await bb.init();
+    updateAuthUI();
+    await syncFromDatabase();
+    startRealtimeListeners();
+
+    if (window.location.hash === "#donate") {
+        showDonateStep(1);
+        openModal("donateModal");
+    }
 }

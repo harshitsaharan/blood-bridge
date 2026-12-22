@@ -3,7 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#e63946">
     <title>Blood Bridge | Save Lives, Donate Blood</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+    <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
     <link rel="stylesheet" href="style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,10 +41,10 @@
             <ul class="nav-links" id="navLinks">
                 <li><a href="#home" class="nav-link active">Home</a></li>
                 <li><a href="#availability" class="nav-link">Find Blood</a></li>
-                <li><a href="#stats-section" class="nav-link">Stats</a></li>
+                <li><a href="camps.html" class="nav-link">Camps Map</a></li>
                 <li><a href="#about" class="nav-link">About</a></li>
                 <li><a href="#how-it-works" class="nav-link">How It Works</a></li>
-                <li><a href="#contact" class="nav-link">Contact</a></li>
+                <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
             </ul>
 
             <div class="nav-buttons">
@@ -190,6 +194,21 @@
             <p>Filter available blood units across partner blood banks and verified donors in real time.</p>
         </div>
 
+        <!-- Quick City Pills -->
+        <div class="city-quick-select">
+            <span class="cqs-label">📍 Quick Search:</span>
+            <button class="cqs-pill active" data-city="">All Cities</button>
+            <button class="cqs-pill" data-city="Delhi">🏛️ Delhi</button>
+            <button class="cqs-pill" data-city="Ghaziabad">🏙️ Ghaziabad</button>
+            <button class="cqs-pill" data-city="Mumbai">🌆 Mumbai</button>
+            <button class="cqs-pill" data-city="Bangalore">🌿 Bangalore</button>
+            <button class="cqs-pill" data-city="Chennai">🌊 Chennai</button>
+            <button class="cqs-pill" data-city="Pune">🏔️ Pune</button>
+            <button class="cqs-pill" data-city="Hyderabad">💎 Hyderabad</button>
+            <button class="cqs-pill" data-city="Kolkata">🎨 Kolkata</button>
+            <button class="cqs-pill" data-city="Jaipur">🏯 Jaipur</button>
+        </div>
+
         <div class="search-box">
             <div class="input-group">
                 <label for="searchBloodGroup">🩸 Blood Group</label>
@@ -208,7 +227,7 @@
 
             <div class="input-group">
                 <label for="searchLocation">📍 Location / City</label>
-                <input type="text" id="searchLocation" placeholder="e.g. Delhi, Mumbai, Bangalore..." autocomplete="off">
+                <input type="text" id="searchLocation" placeholder="Type city name e.g. Delhi, Mumbai..." autocomplete="off">
                 <div class="location-suggestions" id="locationSuggestions"></div>
             </div>
 
@@ -216,13 +235,14 @@
                 <label for="searchType">🏷️ Source Type</label>
                 <select id="searchType">
                     <option value="ALL">All Sources</option>
-                    <option value="Blood Bank">Blood Banks</option>
-                    <option value="Hospital">Hospitals</option>
-                    <option value="Donor">Individual Donors</option>
+                    <option value="Blood Bank">🏦 Blood Banks</option>
+                    <option value="Hospital">🏥 Hospitals</option>
+                    <option value="Donor">🩸 Individual Donors</option>
                 </select>
             </div>
 
             <div class="search-actions">
+                <button class="reset-btn" id="useLocationBtn" type="button" title="Use GPS to sort by real distance">📍 Near Me</button>
                 <button class="search-btn" id="searchBloodBtn">
                     <span class="btn-icon">🔍</span> Search
                 </button>
@@ -514,8 +534,8 @@
                 <h3>Quick Links</h3>
                 <a href="#home">Home</a>
                 <a href="#availability">Find Blood</a>
-                <a href="#about">About</a>
-                <a href="#how-it-works">How It Works</a>
+                <a href="camps.html">Camps Map</a>
+                <a href="dashboard.html">Dashboard</a>
                 <a href="#faq">FAQ</a>
             </div>
 
@@ -572,6 +592,7 @@
             </div>
 
             <form id="donateForm" class="modal-form" novalidate>
+                <div id="eligibilityLockBanner" class="elig-lock-banner" style="display:none;"></div>
                 <!-- Step 1: Personal Details -->
                 <div class="form-page active" id="donateStep1">
                     <div class="form-row">
@@ -711,6 +732,7 @@
                         <strong id="generatedVoucherCode">BB-FREE-9482</strong>
                         <button class="copy-inline-btn" id="copyInlineBtn" title="Copy code">📋</button>
                     </div>
+                    <div id="rewardQrBox" class="reward-qr-box" aria-label="QR Verification Pass"></div>
                     <div class="voucher-expiry" id="voucherExpiry"></div>
                 </div>
                 <div class="voucher-perks">
@@ -840,94 +862,158 @@
         </div>
     </div>
 
-    <!-- 5. Login / Register Modal -->
+    <!-- 5. Login / Register Modal (Supabase Auth) -->
     <div class="modal-overlay" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
         <div class="modal-box small-modal">
             <button class="close-modal" data-close="loginModal" aria-label="Close">✕</button>
 
-            <div class="auth-tabs">
-                <button class="auth-tab active" id="tabLogin">Login</button>
-                <button class="auth-tab" id="tabRegister">Register</button>
+            <!-- Signed-in Account View -->
+            <div id="signedInProfileWrap" style="display:none;">
+                <div class="modal-header">
+                    <span class="modal-tag" id="profileRoleBadge">🩸 DONOR ACCOUNT</span>
+                    <h2 id="profileDisplayName">Signed In</h2>
+                    <p id="profileDisplayEmail"></p>
+                </div>
+                <div class="review-card" id="profileSummaryCard"></div>
+                <div id="profileEligibilityBox" class="elig-lock-banner" style="display:none;"></div>
+                <div class="reward-actions" style="margin-top:16px;">
+                    <a href="dashboard.html" class="primary-btn" style="text-align:center;">📊 Open Dashboard</a>
+                    <button type="button" class="secondary-btn" id="signOutBtn">🚪 Sign Out</button>
+                </div>
             </div>
 
-            <!-- Login Form -->
-            <div id="loginFormWrap">
-                <div class="modal-header">
-                    <h2 id="loginModalTitle">Welcome Back</h2>
-                    <p>Sign in to access your donor profile and passes.</p>
+            <!-- Auth Tabs (Signed-out View) -->
+            <div id="authFormsContainer">
+                <div class="auth-tabs">
+                    <button class="auth-tab active" id="tabLogin">Login</button>
+                    <button class="auth-tab" id="tabRegister">Register</button>
+                    <button class="auth-tab" id="tabPhoneOtp">Phone OTP</button>
                 </div>
-                <form id="loginForm" class="modal-form" novalidate>
-                    <div class="form-group">
-                        <label for="loginRole">Role</label>
-                        <select id="loginRole">
-                            <option value="Donor">🩸 Voluntary Donor</option>
-                            <option value="Hospital">🏥 Hospital / Blood Bank</option>
-                            <option value="Requester">👤 Patient / Requester</option>
-                        </select>
+
+                <!-- Login Form -->
+                <div id="loginFormWrap">
+                    <div class="modal-header">
+                        <h2 id="loginModalTitle">Welcome Back</h2>
+                        <p>Sign in with Supabase Auth to sync your profile and passes.</p>
                     </div>
-                    <div class="form-group">
-                        <label for="loginEmail">Email Address *</label>
-                        <input type="email" id="loginEmail" required placeholder="you@example.com">
-                        <span class="field-error" id="loginEmailErr"></span>
+                    <button type="button" class="oauth-btn full-width" id="googleAuthBtn">
+                        <span>🔵</span> Continue with Google
+                    </button>
+                    <div class="auth-divider"><span>or sign in with email</span></div>
+                    <form id="loginForm" class="modal-form" novalidate>
+                        <div class="form-group">
+                            <label for="loginEmail">Email Address *</label>
+                            <input type="email" id="loginEmail" required placeholder="you@example.com" autocomplete="email">
+                            <span class="field-error" id="loginEmailErr"></span>
+                        </div>
+                        <div class="form-group password-wrap">
+                            <label for="loginPassword">Password *</label>
+                            <input type="password" id="loginPassword" required placeholder="••••••••" autocomplete="current-password">
+                            <button type="button" class="toggle-pw" id="toggleLoginPw">👁</button>
+                        </div>
+                        <div class="form-row-inline">
+                            <label class="remember-me">
+                                <input type="checkbox" id="rememberMe" checked> Keep session active
+                            </label>
+                            <a href="#" class="forgot-link" id="forgotPwLink">Forgot password?</a>
+                        </div>
+                        <button type="submit" class="primary-btn full-width" id="loginSubmitBtn">Sign In</button>
+                    </form>
+                </div>
+
+                <!-- Register Form -->
+                <div id="registerFormWrap" style="display:none;">
+                    <div class="modal-header">
+                        <h2>Create Account</h2>
+                        <p>Join 10,000+ donors &amp; hospitals saving lives every day.</p>
                     </div>
-                    <div class="form-group password-wrap">
-                        <label for="loginPassword">Password *</label>
-                        <input type="password" id="loginPassword" required placeholder="••••••••">
-                        <button type="button" class="toggle-pw" id="toggleLoginPw">👁</button>
+                    <form id="registerForm" class="modal-form" novalidate>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="regName">Full Name *</label>
+                                <input type="text" id="regName" required placeholder="Your full name" autocomplete="name">
+                            </div>
+                            <div class="form-group">
+                                <label for="regRole">Account Role *</label>
+                                <select id="regRole" required>
+                                    <option value="donor">🩸 Voluntary Donor</option>
+                                    <option value="hospital">🏥 Hospital / Blood Bank</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="regBloodGroup">Blood Group *</label>
+                                <select id="regBloodGroup" required>
+                                    <option value="">Select</option>
+                                    <option value="A+">A+</option>
+                                    <option value="A-">A-</option>
+                                    <option value="B+">B+</option>
+                                    <option value="B-">B-</option>
+                                    <option value="AB+">AB+</option>
+                                    <option value="AB-">AB-</option>
+                                    <option value="O+">O+</option>
+                                    <option value="O-">O-</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="regCity">City *</label>
+                                <input type="text" id="regCity" required placeholder="e.g. Delhi, Mumbai">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="regEmail">Email Address *</label>
+                            <input type="email" id="regEmail" required placeholder="you@example.com" autocomplete="email">
+                        </div>
+                        <div class="form-group password-wrap">
+                            <label for="regPassword">Password *</label>
+                            <input type="password" id="regPassword" required placeholder="Min 8 characters" autocomplete="new-password">
+                            <button type="button" class="toggle-pw" id="toggleRegPw">👁</button>
+                        </div>
+                        <div class="password-strength" id="pwStrength">
+                            <div class="pw-bar"><div id="pwFill"></div></div>
+                            <span id="pwLabel"></span>
+                        </div>
+                        <button type="submit" class="primary-btn full-width" id="regSubmitBtn">Create My Account</button>
+                    </form>
+                </div>
+
+                <!-- Phone OTP Form (Optional) -->
+                <div id="phoneOtpWrap" style="display:none;">
+                    <div class="modal-header">
+                        <h2>Phone OTP Sign-In</h2>
+                        <p>Verify via SMS one-time passcode (requires SMS provider in Supabase).</p>
                     </div>
-                    <div class="form-row-inline">
-                        <label class="remember-me">
-                            <input type="checkbox" id="rememberMe"> Remember me
-                        </label>
-                        <a href="#" class="forgot-link">Forgot password?</a>
-                    </div>
-                    <button type="submit" class="primary-btn full-width">Login to Dashboard</button>
-                </form>
+                    <form id="phoneOtpForm" class="modal-form" novalidate>
+                        <div class="form-group">
+                            <label for="otpPhone">Phone Number (E.164) *</label>
+                            <input type="tel" id="otpPhone" required placeholder="+919876543210">
+                        </div>
+                        <div class="form-group" id="otpTokenGroup" style="display:none;">
+                            <label for="otpToken">6-Digit OTP Code *</label>
+                            <input type="text" id="otpToken" inputmode="numeric" maxlength="6" placeholder="123456">
+                        </div>
+                        <button type="button" class="secondary-btn full-width" id="sendOtpBtn">Send OTP Code</button>
+                        <button type="submit" class="primary-btn full-width" id="verifyOtpBtn" style="display:none; margin-top:8px;">Verify &amp; Sign In</button>
+                    </form>
+                </div>
             </div>
 
-            <!-- Register Form -->
-            <div id="registerFormWrap" style="display:none;">
-                <div class="modal-header">
-                    <h2>Create Account</h2>
-                    <p>Join 10,000+ donors saving lives every day.</p>
-                </div>
-                <form id="registerForm" class="modal-form" novalidate>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="regName">Full Name *</label>
-                            <input type="text" id="regName" required placeholder="Your full name">
-                        </div>
-                        <div class="form-group">
-                            <label for="regBloodGroup">Blood Group *</label>
-                            <select id="regBloodGroup" required>
-                                <option value="">Select</option>
-                                <option value="A+">A+</option>
-                                <option value="A-">A-</option>
-                                <option value="B+">B+</option>
-                                <option value="B-">B-</option>
-                                <option value="AB+">AB+</option>
-                                <option value="AB-">AB-</option>
-                                <option value="O+">O+</option>
-                                <option value="O-">O-</option>
-                            </select>
-                        </div>
+            <!-- Collapsible Cloud Backend Config -->
+            <details class="cloud-config-details" id="cloudConfigDetails">
+                <summary>⚙️ Cloud Backend Config <span id="cloudStatusDot" class="cloud-status-pill">Guest / Local</span></summary>
+                <div class="cloud-config-body">
+                    <div class="form-group">
+                        <label for="cfgSupabaseUrl">Supabase Project URL</label>
+                        <input type="url" id="cfgSupabaseUrl" placeholder="https://xyzcompany.supabase.co">
                     </div>
                     <div class="form-group">
-                        <label for="regEmail">Email Address *</label>
-                        <input type="email" id="regEmail" required placeholder="you@example.com">
+                        <label for="cfgSupabaseKey">Supabase Anon Public Key</label>
+                        <input type="text" id="cfgSupabaseKey" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6...">
                     </div>
-                    <div class="form-group password-wrap">
-                        <label for="regPassword">Password *</label>
-                        <input type="password" id="regPassword" required placeholder="Min 8 characters">
-                        <button type="button" class="toggle-pw" id="toggleRegPw">👁</button>
-                    </div>
-                    <div class="password-strength" id="pwStrength">
-                        <div class="pw-bar"><div id="pwFill"></div></div>
-                        <span id="pwLabel"></span>
-                    </div>
-                    <button type="submit" class="primary-btn full-width">Create My Account</button>
-                </form>
-            </div>
+                    <button type="button" class="verify-btn" id="saveCloudConfigBtn" style="height:38px; width:100%;">Connect Supabase</button>
+                </div>
+            </details>
         </div>
     </div>
 
@@ -964,6 +1050,10 @@
     <!-- Dark Mode Toggle -->
     <button class="dark-mode-toggle" id="darkModeToggle" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="config.js"></script>
+    <script src="supabase-service.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

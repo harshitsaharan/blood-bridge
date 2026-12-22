@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#e63946">
+    <title>Blood Bridge | Offline Mode</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main style="min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; background:var(--bg-section);">
+        <div class="dash-card" style="max-width:480px; text-align:center;">
+            <div style="font-size:54px; margin-bottom:12px;">🩸</div>
+            <h1 style="font-size:26px; font-weight:900; margin-bottom:10px;">You're Currently Offline</h1>
+            <p style="color:var(--text-muted); font-size:14px; line-height:1.6; margin-bottom:20px;">
+                Blood Bridge could not reach the network. Cached passes and local drafts remain accessible once you return to a cached page.
+            </p>
+            <div class="review-card" style="text-align:left; margin-bottom:20px;">
+                <div class="review-row"><span>24/7 Helpline</span><strong>1800-BLOOD</strong></div>
+                <div class="review-row"><span>Toll-Free Support</span><strong>+91 1800-123-4567</strong></div>
+            </div>
+            <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+                <a href="index.html" class="primary-btn">Try Home</a>
+                <button type="button" class="secondary-btn" onclick="window.location.reload()">↻ Retry Connection</button>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

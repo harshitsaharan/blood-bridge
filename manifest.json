@@ -2,20 +2,21 @@
   "name": "Blood Bridge",
   "short_name": "BloodBridge",
   "description": "Connect blood donors with patients in real time. Donate & earn Free Blood Assurance Pass.",
-  "start_url": "/index.html",
+  "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#e63946",
   "orientation": "portrait-primary",
   "icons": [
-    { "src": "assets/icons/icon-72.png", "sizes": "72x72", "type": "image/png", "purpose": "any maskable" },
-    { "src": "assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png", "purpose": "any maskable" },
-    { "src": "assets/icons/icon-128.png", "sizes": "128x128", "type": "image/png", "purpose": "any maskable" },
-    { "src": "assets/icons/icon-144.png", "sizes": "144x144", "type": "image/png", "purpose": "any maskable" },
-    { "src": "assets/icons/icon-152.png", "sizes": "152x152", "type": "image/png", "purpose": "any maskable" },
-    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "assets/icons/icon-384.png", "sizes": "384x384", "type": "image/png", "purpose": "any maskable" },
-    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "./assets/icons/icon-72.png", "sizes": "72x72", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./assets/icons/icon-128.png", "sizes": "128x128", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./assets/icons/icon-144.png", "sizes": "144x144", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./assets/icons/icon-152.png", "sizes": "152x152", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./assets/icons/icon-384.png", "sizes": "384x384", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ],
   "categories": ["health", "medical", "social"],
   "screenshots": [],
@@ -24,22 +25,29 @@
       "name": "Donate Blood",
       "short_name": "Donate",
       "description": "Register as a blood donor",
-      "url": "/index.html#donate",
-      "icons": [{ "src": "assets/icons/icon-96.png", "sizes": "96x96" }]
+      "url": "./index.html#donate",
+      "icons": [{ "src": "./assets/icons/icon-96.png", "sizes": "96x96" }]
     },
     {
       "name": "Find Blood",
       "short_name": "Find",
       "description": "Search blood availability near you",
-      "url": "/index.html#availability",
-      "icons": [{ "src": "assets/icons/icon-96.png", "sizes": "96x96" }]
+      "url": "./index.html#availability",
+      "icons": [{ "src": "./assets/icons/icon-96.png", "sizes": "96x96" }]
+    },
+    {
+      "name": "Camps Map",
+      "short_name": "Camps",
+      "description": "Explore blood donation camps near you",
+      "url": "./camps.html",
+      "icons": [{ "src": "./assets/icons/icon-96.png", "sizes": "96x96" }]
     },
     {
       "name": "My Dashboard",
       "short_name": "Dashboard",
       "description": "View your donor profile and passes",
-      "url": "/dashboard.html",
-      "icons": [{ "src": "assets/icons/icon-96.png", "sizes": "96x96" }]
+      "url": "./dashboard.html",
+      "icons": [{ "src": "./assets/icons/icon-96.png", "sizes": "96x96" }]
     }
   ]
 }

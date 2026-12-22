@@ -1,16 +1,22 @@
-// Blood Bridge Service Worker
+// Blood Bridge Service Worker (Subpath / GitHub Pages Safe)
 // Cache version — bump this string to force a full cache refresh
-const CACHE_NAME = 'bb-cache-v2';
+const CACHE_NAME = 'bb-cache-v3';
 
-// Local app shell assets
+// Local app shell assets (all relative paths for subpath hosting)
 const LOCAL_ASSETS = [
-  'index.html',
-  'style.css',
-  'app.js',
-  'manifest.json',
-  'dashboard.html',
-  'camps.html',
-  'offline.html'
+  './',
+  './index.html',
+  './style.css',
+  './config.js',
+  './supabase-service.js',
+  './app.js',
+  './dashboard.html',
+  './dashboard.js',
+  './camps.html',
+  './camps.js',
+  './offline.html',
+  './manifest.json',
+  './assets/icons/icon-192.png'
 ];
 
 // CDN assets we also want available offline
@@ -20,13 +26,10 @@ const CDN_ASSETS = [
   'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'
 ];
 
-const ALL_ASSETS = [...LOCAL_ASSETS, ...CDN_ASSETS];
-
 // ─── INSTALL ────────────────────────────────────────────────────────────────
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      // Cache local assets — if one fails, don't block the whole install
       const localResults = await Promise.allSettled(
         LOCAL_ASSETS.map((url) => cache.add(url))
       );
@@ -36,7 +39,6 @@ self.addEventListener('install', (event) => {
         }
       });
 
-      // Cache CDN assets with CORS-safe requests
       const cdnResults = await Promise.allSettled(
         CDN_ASSETS.map((url) =>
           fetch(new Request(url, { mode: 'cors', credentials: 'omit' })).then((res) => {
@@ -61,10 +63,7 @@ self.addEventListener('activate', (event) => {
       Promise.all(
         cacheNames
           .filter((name) => name !== CACHE_NAME)
-          .map((oldCache) => {
-            console.log(`[SW] Deleting old cache: ${oldCache}`);
-            return caches.delete(oldCache);
-          })
+          .map((oldCache) => caches.delete(oldCache))
       )
     ).then(() => self.clients.claim())
   );
@@ -72,39 +71,44 @@ self.addEventListener('activate', (event) => {
 
 // ─── FETCH ──────────────────────────────────────────────────────────────────
 self.addEventListener('fetch', (event) => {
-  // Skip non-GET requests and browser-extension requests
   if (event.request.method !== 'GET') return;
   if (!event.request.url.startsWith('http')) return;
 
+  // Never cache Supabase Auth, REST, RPC, Storage, or Realtime traffic
+  const reqUrl = new URL(event.request.url);
+  if (
+    reqUrl.hostname.endsWith('.supabase.co') ||
+    reqUrl.pathname.includes('/auth/v1/') ||
+    reqUrl.pathname.includes('/rest/v1/') ||
+    reqUrl.pathname.includes('/realtime/v1/') ||
+    reqUrl.pathname.includes('/functions/v1/')
+  ) {
+    return;
+  }
+
   const isNavigation =
     event.request.mode === 'navigate' ||
-    (event.request.method === 'GET' &&
-      event.request.headers.get('accept') &&
+    (event.request.headers.get('accept') &&
       event.request.headers.get('accept').includes('text/html'));
 
   event.respondWith(
-    // Network-first strategy
     fetch(event.request)
       .then((networkResponse) => {
-        // Clone and store fresh copy in cache (only for successful responses)
-        if (networkResponse && networkResponse.status === 200) {
+        if (networkResponse && networkResponse.status === 200 && reqUrl.origin === self.location.origin) {
           const responseClone = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
         }
         return networkResponse;
       })
       .catch(async () => {
-        // Network failed — try cache
         const cached = await caches.match(event.request);
         if (cached) return cached;
 
-        // Nothing in cache — for navigation requests serve offline page
         if (isNavigation) {
-          const offlinePage = await caches.match('offline.html');
+          const offlinePage = await caches.match('./offline.html');
           if (offlinePage) return offlinePage;
         }
 
-        // Last resort: empty 503
         return new Response('Service unavailable', {
           status: 503,
           statusText: 'Service Unavailable',
