@@ -1040,6 +1040,28 @@ GRANT EXECUTE ON FUNCTION public.rsvp_for_camp(uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.cancel_camp_rsvp(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.cancel_camp_rsvp(uuid) TO authenticated;
 
+-- Non-PII Live Public Stats RPC
+CREATE OR REPLACE FUNCTION public.get_public_stats()
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT jsonb_build_object(
+        'donors_count', (SELECT count(*) FROM public.profiles WHERE role = 'donor'),
+        'centers_count', (SELECT count(*) FROM public.blood_inventory WHERE source_type IN ('Hospital', 'Blood Bank')),
+        'units_count', (SELECT COALESCE(sum(units), 0) FROM public.blood_inventory),
+        'cities_count', (SELECT count(DISTINCT lower(city)) FROM public.blood_inventory WHERE city <> ''),
+        'camps_count', (SELECT count(*) FROM public.donation_camps),
+        'vouchers_count', (SELECT count(*) FROM public.vouchers),
+        'open_alerts_count', (SELECT count(*) FROM public.blood_request_alerts WHERE status IN ('open', 'matched'))
+    );
+$$;
+
+REVOKE ALL ON FUNCTION public.get_public_stats() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_stats() TO anon, authenticated;
+
 
 -- ------------------------------------------------------------
 -- 7. REALTIME PUBLICATION

@@ -815,6 +815,17 @@
         };
     }
 
+    async function fetchPublicStats() {
+        if (!state.client) return null;
+        try {
+            const { data, error } = await state.client.rpc('get_public_stats');
+            if (error || !data) return null;
+            return data;
+        } catch (e) {
+            return null;
+        }
+    }
+
     async function fetchCampRsvpSummary() {
         const counts = new Map();
         const myRsvps = new Set();
@@ -1066,6 +1077,7 @@
         submitBloodRequest,
         fetchCriticalAlerts,
         fetchCamps,
+        fetchPublicStats,
         fetchCampRsvpSummary,
         rsvpForCamp,
         cancelCampRsvp,

@@ -98,15 +98,27 @@ function isValidPhone(phone) {
     return /^[0-9+\s\-()]{10,16}$/.test(phone);
 }
 
-function animateCounter(el, target, suffix = "+") {
+function animateCounter(el, target, suffix = "") {
     if (!el) return;
+    if (el._counterTimer) {
+        clearInterval(el._counterTimer);
+        el._counterTimer = null;
+    }
+    const cleanTarget = Math.max(0, Number(target) || 0);
+    if (cleanTarget === 0) {
+        el.textContent = "0" + suffix;
+        return;
+    }
     let current = 0;
-    const duration = 1800;
-    const step = target / (duration / 16);
-    const timer = setInterval(() => {
-        current = Math.min(current + step, target);
-        el.textContent = Math.floor(current).toLocaleString("en-IN") + (current >= target ? suffix : "");
-        if (current >= target) clearInterval(timer);
+    const duration = 1200;
+    const step = cleanTarget / (duration / 16);
+    el._counterTimer = setInterval(() => {
+        current = Math.min(current + step, cleanTarget);
+        el.textContent = Math.floor(current).toLocaleString("en-IN") + (current >= cleanTarget ? suffix : "");
+        if (current >= cleanTarget) {
+            clearInterval(el._counterTimer);
+            el._counterTimer = null;
+        }
     }, 16);
 }
 
@@ -315,8 +327,8 @@ function initCounters() {
         entries.forEach(entry => {
             if (entry.isIntersecting) {
                 const el = entry.target;
-                const target = parseInt(el.dataset.target, 10);
-                animateCounter(el, target);
+                const target = parseInt(el.dataset.target, 10) || 0;
+                animateCounter(el, target, "");
                 observer.unobserve(el);
             }
         });
@@ -1639,11 +1651,44 @@ async function syncVouchersFromDb() {
     updateWalletUI();
 }
 
+function setStatCounter(id, value) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const num = Math.max(0, Number(value) || 0);
+    el.dataset.target = String(num);
+    animateCounter(el, num, "");
+}
+
+async function refreshLiveStats() {
+    const totalUnits = bloodInventory.reduce((sum, item) => sum + (Number(item.units) || 0), 0);
+    const centersCount = bloodInventory.filter(item => item.type === "Hospital" || item.type === "Blood Bank").length;
+    const donorListingsCount = bloodInventory.filter(item => item.type === "Donor").length;
+    const citiesCount = new Set(bloodInventory.map(item => String(item.city || "").trim().toLowerCase()).filter(Boolean)).size;
+
+    const rpcStats = await bb.fetchPublicStats();
+    const donors   = rpcStats ? Number(rpcStats.donors_count ?? donorListingsCount) : donorListingsCount;
+    const centers  = rpcStats ? Number(rpcStats.centers_count ?? centersCount) : centersCount;
+    const units    = rpcStats ? Number(rpcStats.units_count ?? totalUnits) : totalUnits;
+    const cities   = rpcStats ? Number(rpcStats.cities_count ?? citiesCount) : citiesCount;
+    const vouchers = rpcStats ? Number(rpcStats.vouchers_count ?? userVouchers.length) : userVouchers.length;
+
+    setStatCounter("donorCounter", units);
+    setStatCounter("livesCounter", donors);
+    setStatCounter("hospitalCounter", centers);
+
+    setStatCounter("stat1", donors);
+    setStatCounter("stat2", centers);
+    setStatCounter("stat3", units);
+    setStatCounter("stat4", cities);
+    setStatCounter("stat5", vouchers);
+}
+
 async function syncFromDatabase() {
     const invRes = await bb.fetchInventory(defaultInventory);
     bloodInventory = invRes.items;
     filterInventory();
     await syncVouchersFromDb();
+    await refreshLiveStats();
 
     if (bb.isConfigured()) {
         const alerts = await bb.fetchCriticalAlerts(5);
@@ -1666,9 +1711,11 @@ function startRealtimeListeners() {
             const invRes = await bb.fetchInventory(defaultInventory);
             bloodInventory = invRes.items;
             filterInventory();
+            await refreshLiveStats();
         },
         onVoucher: async () => {
             await syncVouchersFromDb();
+            await refreshLiveStats();
         }
     });
 }
