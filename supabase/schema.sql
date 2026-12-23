@@ -926,6 +926,122 @@ GRANT INSERT, UPDATE, DELETE ON public.donation_camps TO authenticated;
 
 
 -- ------------------------------------------------------------
+-- 6C. DONATION CAMP RSVPs & LIVE SLOT COUNTS
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.camp_rsvps (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    camp_id    uuid NOT NULL REFERENCES public.donation_camps(id) ON DELETE CASCADE,
+    user_id    uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    status     text NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'cancelled')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (camp_id, user_id)
+);
+
+ALTER TABLE public.camp_rsvps ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "camp_rsvps_select_own_or_staff" ON public.camp_rsvps;
+CREATE POLICY "camp_rsvps_select_own_or_staff"
+    ON public.camp_rsvps FOR SELECT
+    TO authenticated
+    USING (user_id = auth.uid() OR public.is_verified_hospital_or_admin());
+
+DROP POLICY IF EXISTS "camp_rsvps_insert_own" ON public.camp_rsvps;
+CREATE POLICY "camp_rsvps_insert_own"
+    ON public.camp_rsvps FOR INSERT
+    TO authenticated
+    WITH CHECK (user_id = auth.uid());
+
+DROP POLICY IF EXISTS "camp_rsvps_update_own" ON public.camp_rsvps;
+CREATE POLICY "camp_rsvps_update_own"
+    ON public.camp_rsvps FOR UPDATE
+    TO authenticated
+    USING (user_id = auth.uid())
+    WITH CHECK (user_id = auth.uid());
+
+REVOKE ALL ON public.camp_rsvps FROM anon;
+GRANT SELECT, INSERT, UPDATE ON public.camp_rsvps TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_camp_rsvp_counts()
+RETURNS TABLE (camp_id uuid, rsvp_count bigint)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT r.camp_id, count(*)::bigint AS rsvp_count
+    FROM public.camp_rsvps r
+    WHERE r.status = 'confirmed'
+    GROUP BY r.camp_id;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rsvp_for_camp(p_camp_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid   uuid := auth.uid();
+    v_camp  public.donation_camps%ROWTYPE;
+    v_taken bigint;
+    v_exist text;
+BEGIN
+    IF v_uid IS NULL THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'AUTH_REQUIRED', 'message', 'Sign in to RSVP for a camp.');
+    END IF;
+
+    SELECT * INTO v_camp FROM public.donation_camps WHERE id = p_camp_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'NOT_FOUND', 'message', 'Camp not found.');
+    END IF;
+
+    SELECT status INTO v_exist FROM public.camp_rsvps WHERE camp_id = p_camp_id AND user_id = v_uid;
+    IF v_exist = 'confirmed' THEN
+        SELECT count(*) INTO v_taken FROM public.camp_rsvps WHERE camp_id = p_camp_id AND status = 'confirmed';
+        RETURN jsonb_build_object('ok', true, 'already_registered', true, 'rsvp_count', v_taken);
+    END IF;
+
+    SELECT count(*) INTO v_taken FROM public.camp_rsvps WHERE camp_id = p_camp_id AND status = 'confirmed';
+    IF v_taken >= v_camp.slots_total THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'CAMP_FULL', 'message', 'All slots for this camp are full.');
+    END IF;
+
+    INSERT INTO public.camp_rsvps (camp_id, user_id, status)
+    VALUES (p_camp_id, v_uid, 'confirmed')
+    ON CONFLICT (camp_id, user_id) DO UPDATE SET status = 'confirmed';
+
+    RETURN jsonb_build_object('ok', true, 'rsvp_count', v_taken + 1);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.cancel_camp_rsvp(p_camp_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+BEGIN
+    IF v_uid IS NULL THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'AUTH_REQUIRED');
+    END IF;
+    UPDATE public.camp_rsvps SET status = 'cancelled' WHERE camp_id = p_camp_id AND user_id = v_uid;
+    RETURN jsonb_build_object('ok', true);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_camp_rsvp_counts() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_camp_rsvp_counts() TO anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.rsvp_for_camp(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.rsvp_for_camp(uuid) TO authenticated;
+
+REVOKE ALL ON FUNCTION public.cancel_camp_rsvp(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.cancel_camp_rsvp(uuid) TO authenticated;
+
+
+-- ------------------------------------------------------------
 -- 7. REALTIME PUBLICATION
 -- ------------------------------------------------------------
 DO $$

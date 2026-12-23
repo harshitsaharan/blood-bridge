@@ -54,6 +54,7 @@ const FALLBACK_CAMPS = [
 let map = null;
 let markersLayer = null;
 let allCamps = [];
+let rsvpSummary = { counts: new Map(), myRsvps: new Set(), available: false };
 const markersById = new Map();
 
 function initMap() {
@@ -89,12 +90,15 @@ function renderCamps() {
         markersById.clear();
         filtered.forEach(c => {
             if (typeof c.lat === 'number' && typeof c.lng === 'number') {
+                const taken = rsvpSummary.counts.get(String(c.id)) || 0;
+                const remaining = Math.max(0, (Number(c.slots_total) || 100) - taken);
                 const marker = window.L.marker([c.lat, c.lng]).addTo(markersLayer);
                 marker.bindPopup(
                     `<strong>${bb.escapeHtml(c.title)}</strong><br>` +
                     `${bb.escapeHtml(c.organizer)}<br>` +
                     `${bb.escapeHtml(c.address)}<br>` +
-                    `<em>${bb.escapeHtml(new Date(c.starts_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }))}</em>`
+                    `<em>${bb.escapeHtml(new Date(c.starts_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }))}</em><br>` +
+                    `<strong>${remaining} / ${bb.escapeHtml(c.slots_total)} slots left</strong>`
                 );
                 markersById.set(String(c.id), marker);
             }
@@ -112,7 +116,21 @@ function renderCamps() {
         return;
     }
 
-    listEl.innerHTML = filtered.map(c => `
+    listEl.innerHTML = filtered.map(c => {
+        const total = Number(c.slots_total) || 100;
+        const taken = rsvpSummary.counts.get(String(c.id)) || 0;
+        const remaining = Math.max(0, total - taken);
+        const isRegistered = rsvpSummary.myRsvps.has(String(c.id));
+
+        const rsvpBtnHtml = rsvpSummary.available
+            ? (isRegistered
+                ? `<button type="button" class="reset-btn" data-cancel-rsvp="${bb.escapeHtml(c.id)}">✓ RSVP Confirmed (Cancel)</button>`
+                : (remaining > 0
+                    ? `<button type="button" class="req-unit-btn" data-rsvp-camp="${bb.escapeHtml(c.id)}">🩸 1-Click RSVP</button>`
+                    : `<span class="status-pill rejected">Camp Full</span>`))
+            : `<a href="index.html#donate" class="req-unit-btn">🩸 Register for Camp</a>`;
+
+        return `
         <article class="camp-card" data-camp-id="${bb.escapeHtml(c.id)}">
             <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
                 <h3>🏕️ ${bb.escapeHtml(c.title)}</h3>
@@ -120,16 +138,50 @@ function renderCamps() {
             </div>
             <p><strong>Organizer:</strong> ${bb.escapeHtml(c.organizer)}</p>
             <p><strong>Location:</strong> ${bb.escapeHtml(c.address)}, ${bb.escapeHtml(c.city)}</p>
-            <p><strong>Date:</strong> ${bb.escapeHtml(new Date(c.starts_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }))} • Slots: ${bb.escapeHtml(c.slots_total)}</p>
-            <div style="margin-top:10px; display:flex; gap:8px;">
-                <a href="index.html#donate" class="req-unit-btn">🩸 Register for Camp</a>
+            <p><strong>Date:</strong> ${bb.escapeHtml(new Date(c.starts_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }))} • <strong>${remaining} / ${bb.escapeHtml(total)}</strong> slots left</p>
+            <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+                ${rsvpBtnHtml}
                 <button type="button" class="reset-btn" data-pan-camp="${bb.escapeHtml(c.id)}">📍 Focus Map</button>
             </div>
-        </article>
-    `).join('');
+        </article>`;
+    }).join('');
 }
 
-document.getElementById('campsList')?.addEventListener('click', (e) => {
+document.getElementById('campsList')?.addEventListener('click', async (e) => {
+    const rsvpBtn = e.target.closest('[data-rsvp-camp]');
+    if (rsvpBtn) {
+        if (!bb.isAuthenticated()) {
+            showToast('Sign in on Home first to RSVP for this camp.', 'warning', 4000);
+            return;
+        }
+        rsvpBtn.disabled = true;
+        try {
+            await bb.rsvpForCamp(rsvpBtn.dataset.rsvpCamp);
+            rsvpSummary = await bb.fetchCampRsvpSummary();
+            renderCamps();
+            showToast('✅ Camp slot reserved! See you there.', 'success');
+        } catch (err) {
+            showToast(err.message || 'Could not RSVP.', 'error');
+            rsvpBtn.disabled = false;
+        }
+        return;
+    }
+
+    const cancelBtn = e.target.closest('[data-cancel-rsvp]');
+    if (cancelBtn) {
+        cancelBtn.disabled = true;
+        try {
+            await bb.cancelCampRsvp(cancelBtn.dataset.cancelRsvp);
+            rsvpSummary = await bb.fetchCampRsvpSummary();
+            renderCamps();
+            showToast('RSVP cancelled.', 'info');
+        } catch (err) {
+            showToast(err.message || 'Could not cancel RSVP.', 'error');
+            cancelBtn.disabled = false;
+        }
+        return;
+    }
+
     const panBtn = e.target.closest('[data-pan-camp]') || e.target.closest('[data-camp-id]');
     if (!panBtn || e.target.closest('a')) return;
     const id = panBtn.dataset.panCamp || panBtn.dataset.campId;
@@ -160,7 +212,11 @@ document.getElementById('campsGpsBtn')?.addEventListener('click', async () => {
 (async function bootstrapCamps() {
     initMap();
     await bb.init();
-    const res = await bb.fetchCamps(FALLBACK_CAMPS);
+    const [res, rsvps] = await Promise.all([
+        bb.fetchCamps(FALLBACK_CAMPS),
+        bb.fetchCampRsvpSummary()
+    ]);
     allCamps = res.camps;
+    rsvpSummary = rsvps;
     renderCamps();
 })();

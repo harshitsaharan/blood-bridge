@@ -902,6 +902,8 @@ document.getElementById("donateForm")?.addEventListener("submit", async (e) => {
                     code: result.voucher.code,
                     qrToken: result.voucher.qr_token,
                     donorName: result.voucher.donor_name,
+                    bloodGroup: result.voucher.blood_group,
+                    city: result.voucher.city,
                     expiry: new Date(result.voucher.expires_at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })
                 });
             } else {
@@ -947,7 +949,7 @@ document.getElementById("donateForm")?.addEventListener("submit", async (e) => {
                 userVouchers.unshift(guestPass);
                 persist("bb_guest_vouchers", userVouchers);
                 updateWalletUI();
-                showRewardModal({ code: voucherCode, qrToken: voucherCode, donorName: name, expiry });
+                showRewardModal({ code: voucherCode, qrToken: voucherCode, donorName: name, bloodGroup, city, expiry });
                 showToast("Saved locally as guest draft. Sign in to issue a verified server voucher.", "info", 5500);
             } else {
                 showToast(`🩸 Saved local donor draft for ${name}. Sign in to publish to the live network.`, "info", 4500);
@@ -961,7 +963,18 @@ document.getElementById("donateForm")?.addEventListener("submit", async (e) => {
     }
 });
 
-function showRewardModal({ code, qrToken, donorName, expiry }) {
+let lastIssuedPass = null;
+let lastSubmittedRequest = null;
+
+function showRewardModal({ code, qrToken, donorName, bloodGroup = "", city = "", expiry }) {
+    lastIssuedPass = {
+        code,
+        qrTokenOrCode: qrToken || code,
+        donorName: donorName || "Hero",
+        bloodGroup,
+        city,
+        expiry
+    };
     document.getElementById("rewardDonorName").textContent = donorName || "Hero";
     document.getElementById("generatedVoucherCode").textContent = code;
     const expiryEl = document.getElementById("voucherExpiry");
@@ -973,6 +986,12 @@ function showRewardModal({ code, qrToken, donorName, expiry }) {
     launchConfetti();
     openModal("rewardModal");
 }
+
+document.getElementById("downloadPassPngBtn")?.addEventListener("click", async () => {
+    if (!lastIssuedPass) return;
+    await bb.downloadPassCardPng(lastIssuedPass);
+    showToast("⬇️ Saved Blood Assurance Pass PNG!", "success", 2500);
+});
 
 // ==========================================
 // 13. CONFETTI & VOUCHER SHARE
@@ -1101,6 +1120,7 @@ function renderWalletTab(tab) {
                     ? `<span class="redeemed-badge">✓ REDEEMED</span>`
                     : `<button type="button" class="req-unit-btn" data-wallet-action="redeem" data-code="${bb.escapeHtml(v.code)}" data-bg="${bb.escapeHtml(v.bloodGroup)}">Redeem</button>
                        <button type="button" class="copy-btn" data-wallet-action="qr" data-idx="${idx}" data-token="${bb.escapeHtml(v.qrToken || v.code)}" title="Show QR Pass">QR</button>
+                       <button type="button" class="copy-btn" data-wallet-action="save-png" data-idx="${idx}" title="Download Pass PNG">⬇️</button>
                        <button type="button" class="copy-btn" data-wallet-action="copy" data-code="${bb.escapeHtml(v.code)}" title="Copy Code">📋</button>`
                 }
             </div>
@@ -1128,6 +1148,24 @@ document.getElementById("walletContent")?.addEventListener("click", (e) => {
         slot.style.display = showing ? "none" : "block";
         if (!showing && !slot.hasChildNodes()) {
             bb.renderQrCode(slot, bb.buildQrVerifyUrl(btn.dataset.token), 116);
+        }
+    } else if (action === "save-png") {
+        const activeTabList = currentWalletTab === "active"
+            ? userVouchers.filter(v => !v.redeemed)
+            : currentWalletTab === "redeemed"
+                ? userVouchers.filter(v => v.redeemed)
+                : userVouchers;
+        const v = activeTabList[Number(btn.dataset.idx)];
+        if (v) {
+            bb.downloadPassCardPng({
+                code: v.code,
+                donorName: v.donorName,
+                bloodGroup: v.bloodGroup,
+                city: v.city,
+                expiry: v.expiry,
+                qrTokenOrCode: v.qrToken || v.code
+            });
+            showToast("⬇️ Saved Blood Assurance Pass PNG!", "success", 2500);
         }
     }
 });
@@ -1287,6 +1325,8 @@ document.getElementById("requestForm")?.addEventListener("submit", async (e) => 
             `;
         }
 
+        lastSubmittedRequest = { patient, group, hospital, units, urgency, phone };
+
         closeModal("requestModal");
         e.target.reset();
         const hintEl = document.getElementById("voucherHint");
@@ -1300,6 +1340,28 @@ document.getElementById("requestForm")?.addEventListener("submit", async (e) => 
     } finally {
         submitBtn.textContent = "🚨 Submit Blood Request";
         submitBtn.disabled = false;
+    }
+});
+
+function buildSosMessageText() {
+    if (!lastSubmittedRequest) return "Urgent blood needed on Blood Bridge!";
+    const r = lastSubmittedRequest;
+    const urgTag = r.urgency === "critical" ? "🚨 CRITICAL SOS" : r.urgency === "urgent" ? "⚠️ URGENT BLOOD REQUEST" : "🩸 BLOOD REQUEST";
+    return `${urgTag}\nNeed ${r.units} unit(s) of ${r.group} blood for ${r.patient}.\nHospital: ${r.hospital}\nContact: ${r.phone}\nRespond via Blood Bridge: ${window.location.origin}${window.location.pathname}`;
+}
+
+document.getElementById("sosShareWhatsAppBtn")?.addEventListener("click", () => {
+    const text = buildSosMessageText();
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+});
+
+document.getElementById("sosNativeShareBtn")?.addEventListener("click", () => {
+    const text = buildSosMessageText();
+    if (navigator.share) {
+        navigator.share({ title: "Urgent Blood Request — Blood Bridge", text })
+            .catch(() => copyTextSafe(text, "SOS alert copied to clipboard!"));
+    } else {
+        copyTextSafe(text, "SOS alert copied to clipboard!");
     }
 });
 

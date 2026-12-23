@@ -815,8 +815,48 @@
         };
     }
 
+    async function fetchCampRsvpSummary() {
+        const counts = new Map();
+        const myRsvps = new Set();
+        if (!state.client) return { counts, myRsvps, available: false };
+
+        const { data: countRows, error: countErr } = await state.client.rpc('get_camp_rsvp_counts');
+        if (countErr) {
+            return { counts, myRsvps, available: false };
+        }
+        (countRows || []).forEach((r) => {
+            counts.set(String(r.camp_id), Number(r.rsvp_count) || 0);
+        });
+
+        if (state.user) {
+            const { data: mine } = await state.client
+                .from('camp_rsvps')
+                .select('camp_id')
+                .eq('user_id', state.user.id)
+                .eq('status', 'confirmed');
+            (mine || []).forEach((m) => myRsvps.add(String(m.camp_id)));
+        }
+
+        return { counts, myRsvps, available: true };
+    }
+
+    async function rsvpForCamp(campId) {
+        if (!state.client || !state.user) throw new Error('Sign in to RSVP for a camp.');
+        const { data, error } = await state.client.rpc('rsvp_for_camp', { p_camp_id: campId });
+        if (error) throw error;
+        if (!data?.ok) throw new Error(data?.message || 'Could not RSVP.');
+        return data;
+    }
+
+    async function cancelCampRsvp(campId) {
+        if (!state.client || !state.user) throw new Error('Sign in required.');
+        const { data, error } = await state.client.rpc('cancel_camp_rsvp', { p_camp_id: campId });
+        if (error) throw error;
+        return data;
+    }
+
     // --------------------------------------------------------
-    // 8. QR PASS RENDERER (qrcodejs + offline DOM fallback)
+    // 8. QR PASS RENDERER & DOWNLOADABLE PNG CARD
     // --------------------------------------------------------
     function renderQrCode(containerEl, payloadText, size = 148) {
         if (!containerEl) return;
@@ -840,6 +880,118 @@
 
     function buildQrVerifyUrl(qrTokenOrCode) {
         return new URL(`./dashboard.html?verify=${encodeURIComponent(qrTokenOrCode)}`, global.location.href).href;
+    }
+
+    function downloadPassCardPng({ code, donorName, bloodGroup, city = '', expiry = '', qrTokenOrCode = '' }) {
+        return new Promise((resolve) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 920;
+            canvas.height = 500;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) { resolve(false); return; }
+
+            // White card background
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Top crimson gradient header
+            const grad = ctx.createLinearGradient(0, 0, canvas.width, 0);
+            grad.addColorStop(0, '#c92a37');
+            grad.addColorStop(1, '#e63946');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, 130);
+
+            // Outer border
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+            // Header text
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 30px Inter, Segoe UI, Arial, sans-serif';
+            ctx.fillText('BLOOD BRIDGE ASSURANCE PASS', 42, 62);
+            ctx.font = '600 18px Inter, Segoe UI, Arial, sans-serif';
+            ctx.fillStyle = 'rgba(255,255,255,0.92)';
+            ctx.fillText('1 FREE UNIT OF BLOOD  •  PARTNER HOSPITAL NETWORK', 42, 98);
+
+            // Donor & Voucher details
+            ctx.fillStyle = '#1a1a2e';
+            ctx.font = 'bold 26px Inter, Segoe UI, Arial, sans-serif';
+            ctx.fillText(String(donorName || 'Lifesaver Donor').slice(0, 34), 42, 194);
+
+            ctx.fillStyle = '#64748b';
+            ctx.font = '600 18px Inter, Segoe UI, Arial, sans-serif';
+            ctx.fillText(`Blood Group: ${bloodGroup || 'N/A'}   •   City: ${city || 'India'}`, 42, 232);
+
+            // Code pill box
+            ctx.fillStyle = '#fff0f1';
+            ctx.fillRect(42, 266, 500, 74);
+            ctx.strokeStyle = '#e63946';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(42, 266, 500, 74);
+
+            ctx.fillStyle = '#64748b';
+            ctx.font = 'bold 13px Inter, Segoe UI, Arial, sans-serif';
+            ctx.fillText('VOUCHER CODE', 60, 290);
+            ctx.fillStyle = '#c92a37';
+            ctx.font = 'bold 28px monospace';
+            ctx.fillText(String(code || ''), 60, 324);
+
+            // Validity & perks
+            ctx.fillStyle = '#16a34a';
+            ctx.font = '600 16px Inter, Segoe UI, Arial, sans-serif';
+            ctx.fillText('✓ Free CBC Checkup   •   ✓ 20% Pharmacy Discount', 42, 384);
+            ctx.fillStyle = '#475569';
+            ctx.font = '500 16px Inter, Segoe UI, Arial, sans-serif';
+            ctx.fillText(`Valid Until: ${expiry || '2 Years from Issue'}`, 42, 422);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '500 13px Inter, Segoe UI, Arial, sans-serif';
+            ctx.fillText('Verify QR atomically at partner hospital desk via Blood Bridge Dashboard', 42, 462);
+
+            // Render QR into offscreen host and composite onto canvas
+            const qrHost = document.createElement('div');
+            qrHost.style.cssText = 'position:fixed; left:-9999px; top:-9999px;';
+            document.body.appendChild(qrHost);
+            renderQrCode(qrHost, buildQrVerifyUrl(qrTokenOrCode || code), 220);
+
+            setTimeout(() => {
+                const qrCanvas = qrHost.querySelector('canvas');
+                const qrImg = qrHost.querySelector('img');
+
+                const finishDownload = () => {
+                    qrHost.remove();
+                    const link = document.createElement('a');
+                    const safeFile = String(code || 'pass').replace(/[^A-Za-z0-9_-]/g, '');
+                    link.download = `BloodBridge-Pass-${safeFile}.png`;
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                    resolve(true);
+                };
+
+                // Draw QR frame
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(620, 174, 248, 248);
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(620, 174, 248, 248);
+
+                if (qrCanvas) {
+                    ctx.drawImage(qrCanvas, 634, 188, 220, 220);
+                    finishDownload();
+                } else if (qrImg && qrImg.complete && qrImg.naturalWidth > 0) {
+                    ctx.drawImage(qrImg, 634, 188, 220, 220);
+                    finishDownload();
+                } else if (qrImg) {
+                    qrImg.onload = () => { ctx.drawImage(qrImg, 634, 188, 220, 220); finishDownload(); };
+                    qrImg.onerror = finishDownload;
+                } else {
+                    ctx.fillStyle = '#1d1e22';
+                    ctx.font = 'bold 14px monospace';
+                    ctx.fillText(String(code || ''), 650, 300);
+                    finishDownload();
+                }
+            }, 60);
+        });
     }
 
     // --------------------------------------------------------
@@ -914,6 +1066,9 @@
         submitBloodRequest,
         fetchCriticalAlerts,
         fetchCamps,
+        fetchCampRsvpSummary,
+        rsvpForCamp,
+        cancelCampRsvp,
         publishHospitalStock,
         updateStockUnits,
         deleteStockEntry,
@@ -922,6 +1077,7 @@
         subscribeRealtime,
         renderQrCode,
         buildQrVerifyUrl,
+        downloadPassCardPng,
         registerServiceWorkerSafe
     };
 })(window);

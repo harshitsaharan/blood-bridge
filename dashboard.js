@@ -151,6 +151,8 @@ document.getElementById('dashProfileForm')?.addEventListener('submit', async (e)
 // ------------------------------------------------------------
 // VOUCHERS & QR PASSES
 // ------------------------------------------------------------
+let lastLoadedVouchers = [];
+
 async function renderVouchers() {
     const container = document.getElementById('dashVouchersList');
     const countBadge = document.getElementById('dashPassCount');
@@ -168,6 +170,7 @@ async function renderVouchers() {
             vouchers = JSON.parse(localStorage.getItem('bb_guest_vouchers') || '[]');
         } catch (e) { vouchers = []; }
     }
+    lastLoadedVouchers = vouchers;
 
     if (countBadge) countBadge.textContent = `${vouchers.length} Pass${vouchers.length !== 1 ? 'es' : ''}`;
 
@@ -189,6 +192,7 @@ async function renderVouchers() {
             </div>
             <div class="queue-actions">
                 <button type="button" class="copy-btn" data-dash-qr="${idx}" data-token="${bb.escapeHtml(v.qrToken || v.code)}">QR Pass</button>
+                <button type="button" class="copy-btn" data-dash-save="${idx}" title="Save Card PNG">⬇️</button>
                 <button type="button" class="reset-btn" data-dash-copy="${bb.escapeHtml(v.code)}">Copy</button>
             </div>
         </div>
@@ -204,6 +208,22 @@ document.getElementById('dashVouchersList')?.addEventListener('click', (e) => {
         slot.style.display = hidden ? 'flex' : 'none';
         if (hidden && !slot.hasChildNodes()) {
             bb.renderQrCode(slot, bb.buildQrVerifyUrl(qrBtn.dataset.token), 120);
+        }
+        return;
+    }
+    const saveBtn = e.target.closest('[data-dash-save]');
+    if (saveBtn) {
+        const v = lastLoadedVouchers[Number(saveBtn.dataset.dashSave)];
+        if (v) {
+            bb.downloadPassCardPng({
+                code: v.code,
+                donorName: v.donorName,
+                bloodGroup: v.bloodGroup,
+                city: v.city,
+                expiry: v.expiry,
+                qrTokenOrCode: v.qrToken || v.code
+            });
+            showToast('⬇️ Saved Blood Assurance Pass PNG!', 'success', 2500);
         }
         return;
     }
