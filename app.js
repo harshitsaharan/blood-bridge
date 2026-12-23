@@ -404,9 +404,9 @@ function renderPage() {
             contactDisplay = "🔒 Match request to reveal";
         }
 
-        const verifiedBadge = item.verified
-            ? `Verified ${bb.escapeHtml(item.type)}`
-            : `Pending verification`;
+        const verifiedBadge = !item.ownerId
+            ? `Sample Directory (${bb.escapeHtml(item.type)})`
+            : (item.verified ? `Live Verified ${bb.escapeHtml(item.type)}` : `Pending verification`);
 
         const contactActionHtml = safeTelHref
             ? `<a href="tel:${bb.escapeHtml(safeTelHref)}" class="call-btn" title="Call">📞 Call</a>`
