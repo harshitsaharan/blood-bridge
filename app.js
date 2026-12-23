@@ -1785,6 +1785,10 @@ function initFAQ() {
 ["openLoginBtn", "footerLoginLink"].forEach(id => {
     document.getElementById(id)?.addEventListener("click", (e) => {
         e.preventDefault();
+        if (!bb.isAuthenticated()) {
+            window.location.href = "login.html?redirect=index.html";
+            return;
+        }
         updateAuthUI();
         openModal("loginModal");
     });
