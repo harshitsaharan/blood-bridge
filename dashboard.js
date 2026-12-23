@@ -105,7 +105,7 @@ document.getElementById('dashAuthBtn')?.addEventListener('click', async () => {
         showToast('Signed out.', 'info');
         await refreshAll();
     } else {
-        window.location.href = 'index.html';
+        window.location.href = 'login.html?redirect=dashboard.html';
     }
 });
 

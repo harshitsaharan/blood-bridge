@@ -1,0 +1,270 @@
+// ============================================================
+// BLOOD BRIDGE — DEDICATED LOGIN.JS
+// Email/Password, Google OAuth, Phone OTP & Safe Redirect
+// ============================================================
+'use strict';
+
+const bb = window.BloodBridgeService;
+bb.registerServiceWorkerSafe();
+
+const ALLOWED_REDIRECTS = new Set(['index.html', 'dashboard.html', 'camps.html']);
+
+function getSafeRedirectTarget() {
+    const params = new URLSearchParams(window.location.search);
+    const req = (params.get('redirect') || '').trim();
+    return ALLOWED_REDIRECTS.has(req) ? req : 'dashboard.html';
+}
+
+let darkMode = localStorage.getItem('bb_dark') === 'true';
+function applyDarkMode(enabled) {
+    document.body.classList.toggle('dark-mode', enabled);
+    const btn = document.getElementById('darkModeToggle');
+    if (btn) btn.textContent = enabled ? '☀️' : '🌙';
+    localStorage.setItem('bb_dark', String(enabled));
+}
+applyDarkMode(darkMode);
+document.getElementById('darkModeToggle')?.addEventListener('click', () => {
+    darkMode = !darkMode;
+    applyDarkMode(darkMode);
+});
+
+const hamburgerBtn = document.getElementById('hamburgerBtn');
+const navLinks = document.getElementById('navLinks');
+hamburgerBtn?.addEventListener('click', () => {
+    const open = navLinks.classList.toggle('open');
+    hamburgerBtn.setAttribute('aria-expanded', String(open));
+});
+
+function showToast(message, type = 'info', duration = 4000) {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    const icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
+    const iSpan = document.createElement('span');
+    iSpan.className = 'toast-icon';
+    iSpan.textContent = icons[type] || 'ℹ️';
+    const tSpan = document.createElement('span');
+    tSpan.textContent = String(message);
+    const cBtn = document.createElement('button');
+    cBtn.className = 'toast-close';
+    cBtn.textContent = '✕';
+    cBtn.addEventListener('click', () => toast.remove());
+    toast.append(iSpan, tSpan, cBtn);
+    container.appendChild(toast);
+    setTimeout(() => toast.classList.add('toast-show'), 10);
+    setTimeout(() => {
+        toast.classList.remove('toast-show');
+        setTimeout(() => toast.remove(), 400);
+    }, duration);
+}
+
+function isValidEmail(email) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function switchAuthTab(tab) {
+    document.getElementById('loginFormWrap').style.display = tab === 'login' ? 'block' : 'none';
+    document.getElementById('registerFormWrap').style.display = tab === 'register' ? 'block' : 'none';
+    document.getElementById('phoneOtpWrap').style.display = tab === 'otp' ? 'block' : 'none';
+    document.getElementById('tabLogin')?.classList.toggle('active', tab === 'login');
+    document.getElementById('tabRegister')?.classList.toggle('active', tab === 'register');
+    document.getElementById('tabPhoneOtp')?.classList.toggle('active', tab === 'otp');
+}
+
+document.getElementById('tabLogin')?.addEventListener('click', () => switchAuthTab('login'));
+document.getElementById('tabRegister')?.addEventListener('click', () => switchAuthTab('register'));
+document.getElementById('tabPhoneOtp')?.addEventListener('click', () => switchAuthTab('otp'));
+
+document.getElementById('toggleLoginPw')?.addEventListener('click', () => {
+    const pw = document.getElementById('loginPassword');
+    if (pw) pw.type = pw.type === 'password' ? 'text' : 'password';
+});
+document.getElementById('toggleRegPw')?.addEventListener('click', () => {
+    const pw = document.getElementById('regPassword');
+    if (pw) pw.type = pw.type === 'password' ? 'text' : 'password';
+});
+
+document.getElementById('regPassword')?.addEventListener('input', (e) => {
+    const val = e.target.value;
+    const fillEl = document.getElementById('pwFill');
+    const labelEl = document.getElementById('pwLabel');
+    if (!fillEl || !labelEl) return;
+    let strength = 0;
+    if (val.length >= 8) strength++;
+    if (/[A-Z]/.test(val)) strength++;
+    if (/[0-9]/.test(val)) strength++;
+    if (/[^A-Za-z0-9]/.test(val)) strength++;
+    const levels = [
+        { label: '', color: 'transparent', width: '0%' },
+        { label: 'Weak', color: '#ef4444', width: '25%' },
+        { label: 'Fair', color: '#f97316', width: '50%' },
+        { label: 'Good', color: '#eab308', width: '75%' },
+        { label: 'Strong', color: '#16a34a', width: '100%' }
+    ];
+    const lvl = levels[strength] || levels[0];
+    fillEl.style.width = lvl.width;
+    fillEl.style.background = lvl.color;
+    labelEl.textContent = lvl.label;
+    labelEl.style.color = lvl.color;
+});
+
+function renderAuthView() {
+    const user = bb.getUser();
+    const profile = bb.getProfile();
+    const signedInWrap = document.getElementById('signedInProfileWrap');
+    const formsWrap = document.getElementById('authFormsContainer');
+    const dot = document.getElementById('cloudStatusDot');
+
+    if (dot) {
+        dot.textContent = bb.isConfigured() ? (user ? 'Connected • Signed In' : 'Connected') : 'Guest / Local';
+        dot.classList.toggle('connected', bb.isConfigured());
+    }
+
+    if (user) {
+        signedInWrap.style.display = 'block';
+        formsWrap.style.display = 'none';
+        const displayName = profile?.full_name || user.email || 'Account';
+        document.getElementById('profileRoleBadge').textContent = `👤 ${(profile?.role || 'donor').toUpperCase()} ACCOUNT`;
+        document.getElementById('profileDisplayName').textContent = displayName;
+        document.getElementById('profileDisplayEmail').textContent = user.email || profile?.phone || '';
+
+        document.getElementById('profileSummaryCard').innerHTML = `
+            <div class="review-row"><span>Role</span><strong>${bb.escapeHtml((profile?.role || 'donor').toUpperCase())}</strong></div>
+            <div class="review-row"><span>Blood Group</span><strong>${bb.escapeHtml(profile?.blood_group || 'Not set')}</strong></div>
+            <div class="review-row"><span>City</span><strong>${bb.escapeHtml(profile?.city || 'Not set')}</strong></div>
+            <div class="review-row"><span>Verification</span><strong>${bb.escapeHtml(profile?.verification_status || 'pending')}</strong></div>
+        `;
+
+        const eligBox = document.getElementById('profileEligibilityBox');
+        const elig = bb.getEligibilityStatus(profile?.last_donation_at);
+        eligBox.style.display = 'block';
+        eligBox.innerHTML = elig.locked
+            ? `⏳ <strong>56-Day Lock:</strong> ${elig.daysRemaining} day(s) until next eligible donation.`
+            : `✅ <strong>Eligible to Donate:</strong> You can donate blood today.`;
+    } else {
+        signedInWrap.style.display = 'none';
+        formsWrap.style.display = 'block';
+    }
+}
+
+document.getElementById('googleAuthBtn')?.addEventListener('click', async () => {
+    try {
+        await bb.signInWithGoogle();
+    } catch (err) {
+        showToast(err.message || 'Google OAuth failed.', 'error', 4500);
+    }
+});
+
+document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value.trim();
+    const pw = document.getElementById('loginPassword').value;
+    const errEl = document.getElementById('loginEmailErr');
+    const btn = document.getElementById('loginSubmitBtn');
+
+    if (!email || !isValidEmail(email) || !pw) {
+        errEl.textContent = 'Enter a valid email and password.';
+        return;
+    }
+    errEl.textContent = '';
+    btn.disabled = true;
+    btn.textContent = '⏳ Signing in…';
+    try {
+        await bb.signInWithPassword(email, pw);
+        showToast('✅ Signed in! Redirecting…', 'success', 2000);
+        setTimeout(() => { window.location.href = getSafeRedirectTarget(); }, 600);
+    } catch (err) {
+        showToast(err.message || 'Sign in failed.', 'error', 4500);
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+    }
+});
+
+document.getElementById('forgotPwLink')?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value.trim();
+    if (!email || !isValidEmail(email)) {
+        showToast('Enter your email address first, then click Forgot password.', 'warning');
+        return;
+    }
+    try {
+        await bb.sendPasswordReset(email);
+        showToast(`📧 Password reset link sent to ${email}`, 'success', 5000);
+    } catch (err) {
+        showToast(err.message || 'Could not send reset email.', 'error');
+    }
+});
+
+document.getElementById('registerForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = document.getElementById('regName').value.trim();
+    const role = document.getElementById('regRole').value;
+    const bg = document.getElementById('regBloodGroup').value;
+    const city = document.getElementById('regCity').value.trim();
+    const email = document.getElementById('regEmail').value.trim();
+    const pw = document.getElementById('regPassword').value;
+    const btn = document.getElementById('regSubmitBtn');
+
+    if (!name || !bg || !city || !email || !isValidEmail(email) || pw.length < 8) {
+        showToast('Please complete all fields (password min 8 chars).', 'error');
+        return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = '⏳ Creating account…';
+    try {
+        const res = await bb.signUpWithPassword({ email, password: pw, fullName: name, bloodGroup: bg, city, role });
+        if (res.session) {
+            showToast(`🎉 Welcome, ${name}! Redirecting…`, 'success', 2500);
+            setTimeout(() => { window.location.href = getSafeRedirectTarget(); }, 700);
+        } else {
+            showToast(`📧 Verification email sent to ${email}. Confirm to sign in.`, 'info', 6000);
+            switchAuthTab('login');
+        }
+    } catch (err) {
+        showToast(err.message || 'Registration failed.', 'error', 5000);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create My Account';
+    }
+});
+
+document.getElementById('sendOtpBtn')?.addEventListener('click', async () => {
+    const phone = document.getElementById('otpPhone').value.trim();
+    if (!phone) { showToast('Enter phone in E.164 format e.g. +919876543210', 'warning'); return; }
+    try {
+        await bb.sendPhoneOtp(phone);
+        document.getElementById('otpTokenGroup').style.display = 'block';
+        document.getElementById('verifyOtpBtn').style.display = 'block';
+        showToast('📱 OTP sent! Enter the 6-digit code.', 'success');
+    } catch (err) {
+        showToast(err.message || 'Could not send SMS OTP.', 'error', 4500);
+    }
+});
+
+document.getElementById('phoneOtpForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const phone = document.getElementById('otpPhone').value.trim();
+    const token = document.getElementById('otpToken').value.trim();
+    try {
+        await bb.verifyPhoneOtp(phone, token);
+        showToast('✅ Phone verified! Redirecting…', 'success', 2000);
+        setTimeout(() => { window.location.href = getSafeRedirectTarget(); }, 600);
+    } catch (err) {
+        showToast(err.message || 'Invalid OTP.', 'error');
+    }
+});
+
+document.getElementById('signOutBtn')?.addEventListener('click', async () => {
+    await bb.signOut();
+    renderAuthView();
+    showToast('Signed out.', 'info', 2500);
+});
+
+(async function bootstrapLogin() {
+    if (window.location.hash === '#register') switchAuthTab('register');
+    bb.onAuthChange(() => renderAuthView());
+    await bb.init();
+    renderAuthView();
+})();

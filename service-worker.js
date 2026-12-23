@@ -1,11 +1,13 @@
 // Blood Bridge Service Worker (Subpath / GitHub Pages Safe)
 // Cache version — bump this string to force a full cache refresh
-const CACHE_NAME = 'bb-cache-v3';
+const CACHE_NAME = 'bb-cache-v4';
 
 // Local app shell assets (all relative paths for subpath hosting)
 const LOCAL_ASSETS = [
   './',
   './index.html',
+  './login.html',
+  './login.js',
   './style.css',
   './config.js',
   './supabase-service.js',
