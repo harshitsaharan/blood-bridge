@@ -12,7 +12,7 @@ const ALLOWED_REDIRECTS = new Set(['index.html', 'dashboard.html', 'camps.html']
 function getSafeRedirectTarget() {
     const params = new URLSearchParams(window.location.search);
     const req = (params.get('redirect') || '').trim();
-    return ALLOWED_REDIRECTS.has(req) ? req : 'dashboard.html';
+    return ALLOWED_REDIRECTS.has(req) ? req : 'index.html';
 }
 
 function playLoginAnimationAndRedirect(targetUrl, message = 'Connecting blood donors with people in need…') {
@@ -128,6 +128,7 @@ function renderAuthView() {
     const profile = bb.getProfile();
     const signedInWrap = document.getElementById('signedInProfileWrap');
     const formsWrap = document.getElementById('authFormsContainer');
+    const guestBtn = document.getElementById('guestBrowseBtn');
     const dot = document.getElementById('cloudStatusDot');
 
     if (dot) {
@@ -138,6 +139,7 @@ function renderAuthView() {
     if (user) {
         signedInWrap.style.display = 'block';
         formsWrap.style.display = 'none';
+        if (guestBtn) guestBtn.style.display = 'none';
         const displayName = profile?.full_name || user.email || 'Account';
         document.getElementById('profileRoleBadge').textContent = `👤 ${(profile?.role || 'donor').toUpperCase()} ACCOUNT`;
         document.getElementById('profileDisplayName').textContent = displayName;
@@ -159,6 +161,7 @@ function renderAuthView() {
     } else {
         signedInWrap.style.display = 'none';
         formsWrap.style.display = 'block';
+        if (guestBtn) guestBtn.style.display = 'inline-block';
     }
 }
 
@@ -269,8 +272,14 @@ document.getElementById('phoneOtpForm')?.addEventListener('submit', async (e) =>
 
 document.getElementById('signOutBtn')?.addEventListener('click', async () => {
     await bb.signOut();
+    sessionStorage.removeItem('bb_guest_browse');
     renderAuthView();
     showToast('Signed out.', 'info', 2500);
+});
+
+document.getElementById('guestBrowseBtn')?.addEventListener('click', () => {
+    sessionStorage.setItem('bb_guest_browse', '1');
+    playLoginAnimationAndRedirect('index.html', 'Opening Blood Bridge in Guest Mode…');
 });
 
 (async function bootstrapLogin() {

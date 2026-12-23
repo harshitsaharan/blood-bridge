@@ -197,8 +197,6 @@ document.addEventListener("keydown", (e) => {
 // 5. LOADING SCREEN & BOOTSTRAP
 // ==========================================
 window.addEventListener("load", () => {
-    const screen = document.getElementById("loadingScreen");
-    if (screen) setTimeout(() => screen.classList.add("hidden"), 900);
     initApp();
 });
 
@@ -1553,9 +1551,10 @@ document.getElementById("phoneOtpForm")?.addEventListener("submit", async (e) =>
 
 document.getElementById("signOutBtn")?.addEventListener("click", async () => {
     await bb.signOut();
+    sessionStorage.removeItem("bb_guest_browse");
     revealedContacts.clear();
     closeModal("loginModal");
-    showToast("Signed out.", "info", 2500);
+    window.location.href = "login.html?redirect=index.html";
 });
 
 document.getElementById("saveCloudConfigBtn")?.addEventListener("click", async () => {
@@ -1824,6 +1823,14 @@ function initScrollAnimations() {
 // ==========================================
 async function initApp() {
     applyDarkMode(darkMode);
+    await bb.init();
+
+    const isGuestBrowse = sessionStorage.getItem("bb_guest_browse") === "1";
+    if (!bb.isAuthenticated() && !isGuestBrowse) {
+        window.location.replace("login.html?redirect=index.html");
+        return;
+    }
+
     initTicker();
     initCounters();
     initTestimonials();
@@ -1838,10 +1845,12 @@ async function initApp() {
         startRealtimeListeners();
     });
 
-    await bb.init();
     updateAuthUI();
     await syncFromDatabase();
     startRealtimeListeners();
+
+    const screen = document.getElementById("loadingScreen");
+    if (screen) setTimeout(() => screen.classList.add("hidden"), 450);
 
     if (window.location.hash === "#donate") {
         showDonateStep(1);
