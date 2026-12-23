@@ -28,13 +28,6 @@ document.getElementById('darkModeToggle')?.addEventListener('click', () => {
     applyDarkMode(darkMode);
 });
 
-const hamburgerBtn = document.getElementById('hamburgerBtn');
-const navLinks = document.getElementById('navLinks');
-hamburgerBtn?.addEventListener('click', () => {
-    const open = navLinks.classList.toggle('open');
-    hamburgerBtn.setAttribute('aria-expanded', String(open));
-});
-
 function showToast(message, type = 'info', duration = 4000) {
     const container = document.getElementById('toastContainer');
     if (!container) return;

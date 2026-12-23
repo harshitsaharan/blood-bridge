@@ -14,28 +14,11 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 </head>
 <body>
-    <header id="mainHeader" class="scrolled">
-        <nav class="navbar">
-            <a href="index.html" class="logo">
-                <span class="logo-drop">🩸</span> Blood<span>Bridge</span>
-            </a>
-            <ul class="nav-links" id="navLinks">
-                <li><a href="index.html#home" class="nav-link">Home</a></li>
-                <li><a href="index.html#availability" class="nav-link">Find Blood</a></li>
-                <li><a href="camps.html" class="nav-link">Camps Map</a></li>
-                <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
-            </ul>
-            <div class="nav-buttons">
-                <a href="index.html" class="secondary-btn">← Back to Home</a>
-                <button class="hamburger" id="hamburgerBtn" aria-label="Toggle Menu" aria-expanded="false">
-                    <span></span><span></span><span></span>
-                </button>
-            </div>
-        </nav>
-    </header>
-
-    <main style="min-height:calc(100vh - 76px); display:flex; align-items:center; justify-content:center; padding:36px 20px 64px; background:linear-gradient(135deg, var(--primary-soft) 0%, var(--bg-section) 100%);">
-        <div class="dash-card" style="width:100%; max-width:480px; box-shadow:var(--shadow-lg);">
+    <main style="min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; padding:32px 20px 48px; background:linear-gradient(135deg, var(--primary-soft) 0%, var(--bg-section) 100%);">
+        <a href="index.html" class="logo" style="font-size:28px;">
+            <span class="logo-drop">🩸</span> Blood<span>Bridge</span>
+        </a>
+        <div class="dash-card" style="width:100%; max-width:460px; box-shadow:var(--shadow-lg);">
             <!-- Signed-in Account View -->
             <div id="signedInProfileWrap" style="display:none;">
                 <div class="modal-header">
@@ -170,6 +153,7 @@
                 <span id="cloudStatusDot" class="cloud-status-pill">Guest / Local</span>
             </div>
         </div>
+        <a href="index.html" style="font-size:13px; font-weight:600; color:var(--text-muted);">← Back to Blood Bridge Home</a>
     </main>
 
     <div id="toastContainer" class="toast-container" aria-live="polite"></div>
