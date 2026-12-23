@@ -14,6 +14,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 </head>
 <body>
+    <!-- Post-Login Transition Animation -->
+    <div class="loading-screen hidden" id="loginTransitionScreen" aria-live="polite">
+        <div class="loading-logo">🩸</div>
+        <div class="loading-bar"><div class="loading-fill" id="loginTransitionFill"></div></div>
+        <p id="loginTransitionText">Connecting blood donors with people in need…</p>
+    </div>
+
     <main style="min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; padding:32px 20px 48px; background:linear-gradient(135deg, var(--primary-soft) 0%, var(--bg-section) 100%);">
         <a href="index.html" class="logo" style="font-size:28px;">
             <span class="logo-drop">🩸</span> Blood<span>Bridge</span>

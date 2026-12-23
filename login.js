@@ -15,6 +15,27 @@ function getSafeRedirectTarget() {
     return ALLOWED_REDIRECTS.has(req) ? req : 'dashboard.html';
 }
 
+function playLoginAnimationAndRedirect(targetUrl, message = 'Connecting blood donors with people in need…') {
+    const screen = document.getElementById('loginTransitionScreen');
+    const fill = document.getElementById('loginTransitionFill');
+    const textEl = document.getElementById('loginTransitionText');
+
+    if (!screen) {
+        window.location.href = targetUrl;
+        return;
+    }
+    if (textEl) textEl.textContent = message;
+    if (fill) {
+        fill.style.animation = 'none';
+        void fill.offsetWidth;
+        fill.style.animation = '';
+    }
+    screen.classList.remove('hidden');
+    setTimeout(() => {
+        window.location.href = targetUrl;
+    }, 1250);
+}
+
 let darkMode = localStorage.getItem('bb_dark') === 'true';
 function applyDarkMode(enabled) {
     document.body.classList.toggle('dark-mode', enabled);
@@ -165,8 +186,7 @@ document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
     btn.textContent = '⏳ Signing in…';
     try {
         await bb.signInWithPassword(email, pw);
-        showToast('✅ Signed in! Redirecting…', 'success', 2000);
-        setTimeout(() => { window.location.href = getSafeRedirectTarget(); }, 600);
+        playLoginAnimationAndRedirect(getSafeRedirectTarget(), 'Signed in! Connecting blood donors with people in need…');
     } catch (err) {
         showToast(err.message || 'Sign in failed.', 'error', 4500);
         btn.disabled = false;
@@ -209,8 +229,7 @@ document.getElementById('registerForm')?.addEventListener('submit', async (e) =>
     try {
         const res = await bb.signUpWithPassword({ email, password: pw, fullName: name, bloodGroup: bg, city, role });
         if (res.session) {
-            showToast(`🎉 Welcome, ${name}! Redirecting…`, 'success', 2500);
-            setTimeout(() => { window.location.href = getSafeRedirectTarget(); }, 700);
+            playLoginAnimationAndRedirect(getSafeRedirectTarget(), `Welcome, ${name}! Setting up your Blood Bridge profile…`);
         } else {
             showToast(`📧 Verification email sent to ${email}. Confirm to sign in.`, 'info', 6000);
             switchAuthTab('login');
@@ -242,8 +261,7 @@ document.getElementById('phoneOtpForm')?.addEventListener('submit', async (e) =>
     const token = document.getElementById('otpToken').value.trim();
     try {
         await bb.verifyPhoneOtp(phone, token);
-        showToast('✅ Phone verified! Redirecting…', 'success', 2000);
-        setTimeout(() => { window.location.href = getSafeRedirectTarget(); }, 600);
+        playLoginAnimationAndRedirect(getSafeRedirectTarget(), 'Phone verified! Connecting blood donors with people in need…');
     } catch (err) {
         showToast(err.message || 'Invalid OTP.', 'error');
     }
@@ -256,8 +274,12 @@ document.getElementById('signOutBtn')?.addEventListener('click', async () => {
 });
 
 (async function bootstrapLogin() {
+    const hadOAuthCallback = window.location.hash.includes('access_token=') || window.location.search.includes('code=');
     if (window.location.hash === '#register') switchAuthTab('register');
     bb.onAuthChange(() => renderAuthView());
     await bb.init();
     renderAuthView();
+    if (hadOAuthCallback && bb.isAuthenticated()) {
+        playLoginAnimationAndRedirect(getSafeRedirectTarget(), 'Signed in! Connecting blood donors with people in need…');
+    }
 })();
