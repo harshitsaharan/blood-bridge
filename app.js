@@ -544,35 +544,56 @@ document.getElementById("pagination")?.addEventListener("click", (e) => {
     document.getElementById("availability")?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
+const COMPATIBLE_DONORS_FOR_RECIPIENT = {
+    "O-":  ["O-"],
+    "O+":  ["O+", "O-"],
+    "A-":  ["A-", "O-"],
+    "A+":  ["A+", "A-", "O+", "O-"],
+    "B-":  ["B-", "O-"],
+    "B+":  ["B+", "B-", "O+", "O-"],
+    "AB-": ["AB-", "A-", "B-", "O-"],
+    "AB+": ["AB+", "AB-", "A+", "A-", "B+", "B-", "O+", "O-"]
+};
+
 function filterInventory() {
     const group      = document.getElementById("searchBloodGroup").value;
     const city       = document.getElementById("searchLocation").value.trim().toLowerCase();
     const typeFilter = document.getElementById("searchType").value;
+    const includeCompat = Boolean(document.getElementById("searchCompatibleTypes")?.checked);
+    const allowedGroups = (group !== "ALL" && includeCompat)
+        ? (COMPATIBLE_DONORS_FOR_RECIPIENT[group] || [group])
+        : [group];
 
     const filtered = bloodInventory.filter(item => {
-        const matchGroup = group === "ALL" || item.bloodGroup === group;
+        const matchGroup = group === "ALL" || allowedGroups.includes(item.bloodGroup);
         const matchCity  = city === "" || item.city.toLowerCase().includes(city);
         const matchType  = typeFilter === "ALL" || item.type === typeFilter;
         return matchGroup && matchCity && matchType;
     });
 
-    updateFilterChips(group, city, typeFilter);
+    // Put exact blood group matches before compatible alternatives
+    if (group !== "ALL" && includeCompat) {
+        filtered.sort((a, b) => (a.bloodGroup === group ? 0 : 1) - (b.bloodGroup === group ? 0 : 1));
+    }
+
+    updateFilterChips(group, city, typeFilter, includeCompat);
     renderInventory(filtered);
 
     const countEl = document.getElementById("resultCount");
     if (countEl) {
-        const cityLabel  = city ? ` in <strong>${bb.escapeHtml(city.charAt(0).toUpperCase() + city.slice(1))}</strong>` : "";
-        const groupLabel = group !== "ALL" ? ` for <strong>${bb.escapeHtml(group)}</strong>` : "";
-        const typeLabel  = typeFilter !== "ALL" ? ` (${bb.escapeHtml(typeFilter)}s only)` : "";
+        const cityLabel   = city ? ` in <strong>${bb.escapeHtml(city.charAt(0).toUpperCase() + city.slice(1))}</strong>` : "";
+        const compatLabel = (group !== "ALL" && includeCompat) ? " (+ compatible)" : "";
+        const groupLabel  = group !== "ALL" ? ` for <strong>${bb.escapeHtml(group)}${compatLabel}</strong>` : "";
+        const typeLabel   = typeFilter !== "ALL" ? ` (${bb.escapeHtml(typeFilter)}s only)` : "";
         countEl.innerHTML = `Found <strong>${filtered.length}</strong> result${filtered.length !== 1 ? "s" : ""}${groupLabel}${cityLabel}${typeLabel}`;
     }
 }
 
-function updateFilterChips(group, city, type) {
+function updateFilterChips(group, city, type, includeCompat = false) {
     const container = document.getElementById("filterChips");
     if (!container) return;
     const chips = [];
-    if (group !== "ALL") chips.push(`<span class="chip" data-clear="group">🩸 ${bb.escapeHtml(group)} ✕</span>`);
+    if (group !== "ALL") chips.push(`<span class="chip" data-clear="group">🩸 ${bb.escapeHtml(group)}${includeCompat ? " + compatible" : ""} ✕</span>`);
     if (city)            chips.push(`<span class="chip" data-clear="city">📍 ${bb.escapeHtml(city)} ✕</span>`);
     if (type !== "ALL")  chips.push(`<span class="chip" data-clear="type">🏷️ ${bb.escapeHtml(type)} ✕</span>`);
     container.innerHTML = chips.join("");
@@ -628,12 +649,15 @@ document.getElementById("useLocationBtn")?.addEventListener("click", async () =>
 document.getElementById("searchBloodBtn")?.addEventListener("click", filterInventory);
 document.getElementById("searchBloodGroup")?.addEventListener("change", filterInventory);
 document.getElementById("searchType")?.addEventListener("change", filterInventory);
+document.getElementById("searchCompatibleTypes")?.addEventListener("change", filterInventory);
 document.getElementById("searchLocation")?.addEventListener("input", debounce(filterInventory, 350));
 
 document.getElementById("resetSearchBtn")?.addEventListener("click", () => {
     document.getElementById("searchBloodGroup").value = "ALL";
     document.getElementById("searchLocation").value   = "";
     document.getElementById("searchType").value       = "ALL";
+    const compatEl = document.getElementById("searchCompatibleTypes");
+    if (compatEl) compatEl.checked = false;
     document.getElementById("filterChips").innerHTML  = "";
     document.querySelectorAll(".cqs-pill").forEach(p => p.classList.remove("active"));
     document.querySelector(".cqs-pill[data-city='']")?.classList.add("active");
