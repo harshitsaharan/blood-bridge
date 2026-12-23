@@ -465,7 +465,7 @@
                 .select('id, owner_id, name, blood_group, city, address, units, source_type, contact_public, lat, lng, verified, verification_status, last_updated')
                 .order('last_updated', { ascending: false });
 
-            if (!error && Array.isArray(data) && data.length > 0) {
+            if (!error && Array.isArray(data)) {
                 const mapped = data.map(mapDbInventoryRow);
                 try { localStorage.setItem('bb_inventory_cache', JSON.stringify(mapped)); } catch (e) {}
                 return { source: 'supabase', items: mapped };
@@ -675,11 +675,105 @@
                 .from('donation_camps')
                 .select('*')
                 .order('starts_at', { ascending: true });
-            if (!error && Array.isArray(data) && data.length > 0) {
+            if (!error && Array.isArray(data)) {
                 return { source: 'supabase', camps: data };
             }
         }
         return { source: 'fallback', camps: fallbackCamps };
+    }
+
+    // --------------------------------------------------------
+    // 6B. HOSPITAL / ADMIN LIVE STOCK & CAMP MANAGEMENT
+    // --------------------------------------------------------
+    async function publishHospitalStock({ name, bloodGroup, city, address = '', units = 1, sourceType = 'Hospital', contactPublic = '', lat = null, lng = null }) {
+        if (!state.client || !state.user) throw new Error('Sign in required.');
+        const cityCoords = getFallbackCityCoords(city);
+        const finalLat = typeof lat === 'number' ? lat : (state.userCoords?.lat ?? cityCoords?.lat ?? null);
+        const finalLng = typeof lng === 'number' ? lng : (state.userCoords?.lng ?? cityCoords?.lng ?? null);
+
+        const { data, error } = await state.client
+            .from('blood_inventory')
+            .insert({
+                owner_id: state.user.id,
+                name: String(name).trim(),
+                blood_group: bloodGroup,
+                city: String(city).trim(),
+                address: String(address || city).trim(),
+                units: Math.max(0, Number(units) || 0),
+                source_type: sourceType === 'Blood Bank' ? 'Blood Bank' : 'Hospital',
+                contact_public: String(contactPublic || '').trim() || null,
+                lat: finalLat,
+                lng: finalLng,
+                verified: true,
+                verification_status: 'verified',
+                verified_by: state.user.id,
+                verified_at: new Date().toISOString(),
+                last_updated: new Date().toISOString()
+            })
+            .select()
+            .single();
+
+        if (error) throw error;
+        return data;
+    }
+
+    async function updateStockUnits(inventoryId, nextUnits) {
+        if (!state.client || !state.user) throw new Error('Sign in required.');
+        const { data, error } = await state.client
+            .from('blood_inventory')
+            .update({
+                units: Math.max(0, Number(nextUnits) || 0),
+                last_updated: new Date().toISOString()
+            })
+            .eq('id', inventoryId)
+            .select()
+            .single();
+        if (error) throw error;
+        return data;
+    }
+
+    async function deleteStockEntry(inventoryId) {
+        if (!state.client || !state.user) throw new Error('Sign in required.');
+        const { error } = await state.client
+            .from('blood_inventory')
+            .delete()
+            .eq('id', inventoryId);
+        if (error) throw error;
+    }
+
+    async function clearSampleSeedStock() {
+        if (!state.client || !state.user) throw new Error('Sign in required.');
+        const { error } = await state.client
+            .from('blood_inventory')
+            .delete()
+            .is('owner_id', null);
+        if (error) throw error;
+    }
+
+    async function createDonationCamp({ title, organizer, city, address, startsAt, endsAt, slotsTotal = 100, lat = null, lng = null }) {
+        if (!state.client || !state.user) throw new Error('Sign in required.');
+        const cityCoords = getFallbackCityCoords(city);
+        const finalLat = typeof lat === 'number' ? lat : (state.userCoords?.lat ?? cityCoords?.lat ?? 28.6139);
+        const finalLng = typeof lng === 'number' ? lng : (state.userCoords?.lng ?? cityCoords?.lng ?? 77.2090);
+
+        const { data, error } = await state.client
+            .from('donation_camps')
+            .insert({
+                title: String(title).trim(),
+                organizer: String(organizer).trim(),
+                city: String(city).trim(),
+                address: String(address).trim(),
+                starts_at: new Date(startsAt).toISOString(),
+                ends_at: new Date(endsAt).toISOString(),
+                slots_total: Math.max(1, Number(slotsTotal) || 100),
+                lat: finalLat,
+                lng: finalLng,
+                created_by: state.user.id
+            })
+            .select()
+            .single();
+        if (error) throw error;
+        return data;
     }
 
     // --------------------------------------------------------
@@ -820,6 +914,11 @@
         submitBloodRequest,
         fetchCriticalAlerts,
         fetchCamps,
+        publishHospitalStock,
+        updateStockUnits,
+        deleteStockEntry,
+        clearSampleSeedStock,
+        createDonationCamp,
         subscribeRealtime,
         renderQrCode,
         buildQrVerifyUrl,

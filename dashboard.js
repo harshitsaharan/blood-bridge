@@ -377,6 +377,12 @@ document.getElementById('dashMyRequestsList')?.addEventListener('click', async (
 
 async function renderStaffQueue() {
     const section = document.getElementById('dashStaffSection');
+    const pendingBanner = document.getElementById('dashPendingHospitalBanner');
+    const profile = bb.getProfile();
+
+    if (pendingBanner) {
+        pendingBanner.style.display = (profile?.role === 'hospital' && !profile?.verified) ? 'block' : 'none';
+    }
     if (!section) return;
     if (!bb.isStaff()) {
         section.style.display = 'none';
@@ -384,9 +390,56 @@ async function renderStaffQueue() {
     }
     section.style.display = 'block';
 
+    const clearSampleBtn = document.getElementById('clearSampleStockBtn');
+    if (clearSampleBtn) {
+        clearSampleBtn.style.display = profile?.role === 'admin' ? 'inline-flex' : 'none';
+    }
+
+    const stockNameEl = document.getElementById('stockName');
+    const stockCityEl = document.getElementById('stockCity');
+    const stockPhoneEl = document.getElementById('stockPhone');
+    if (stockNameEl && !stockNameEl.value && profile?.full_name) stockNameEl.value = profile.full_name;
+    if (stockCityEl && !stockCityEl.value && profile?.city) stockCityEl.value = profile.city;
+    if (stockPhoneEl && !stockPhoneEl.value && profile?.phone) stockPhoneEl.value = profile.phone;
+
     const client = bb.getClient();
     const pendingEl = document.getElementById('staffPendingVerifications');
     const reqEl = document.getElementById('staffRequestsQueue');
+    const managedEl = document.getElementById('staffManagedStockList');
+
+    // Managed live stock (admin sees all; verified hospital sees its own)
+    if (managedEl) {
+        let invQuery = client
+            .from('blood_inventory')
+            .select('id, owner_id, name, blood_group, city, units, source_type')
+            .in('source_type', ['Hospital', 'Blood Bank'])
+            .order('last_updated', { ascending: false })
+            .limit(30);
+        if (profile?.role !== 'admin') {
+            invQuery = invQuery.eq('owner_id', bb.getUser().id);
+        }
+        const { data: stockRows } = await invQuery;
+        if (!stockRows?.length) {
+            managedEl.innerHTML = `<p style="color:var(--text-muted); font-size:13px;">No hospital stock rows published yet. Use the form on the left to add live units.</p>`;
+        } else {
+            managedEl.innerHTML = stockRows.map(s => `
+                <div class="queue-item">
+                    <div>
+                        <strong>${bb.escapeHtml(s.blood_group)} • ${bb.escapeHtml(s.name)}</strong>
+                        ${!s.owner_id ? '<span class="guest-tag">Sample Seed</span>' : ''}
+                        <div class="queue-meta">${bb.escapeHtml(s.source_type)} • ${bb.escapeHtml(s.city)} • Units: <strong>${bb.escapeHtml(s.units)}</strong></div>
+                    </div>
+                    <div class="queue-actions">
+                        <button type="button" class="copy-btn" data-stock-id="${bb.escapeHtml(s.id)}" data-next-units="${Math.max(0, Number(s.units) - 1)}">-1</button>
+                        <button type="button" class="copy-btn" data-stock-id="${bb.escapeHtml(s.id)}" data-next-units="${Number(s.units) + 1}">+1</button>
+                        ${(profile?.role === 'admin' || s.owner_id === bb.getUser()?.id)
+                            ? `<button type="button" class="reset-btn" data-del-stock="${bb.escapeHtml(s.id)}">✕</button>`
+                            : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+    }
 
     const { data: pendingInv } = await client
         .from('blood_inventory')
@@ -483,6 +536,90 @@ document.getElementById('staffRequestsQueue')?.addEventListener('click', async (
     } else {
         showToast(`Request marked ${btn.dataset.nextStatus}.`, 'success');
         await renderStaffQueue();
+    }
+});
+
+document.getElementById('staffStockForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('publishStockBtn');
+    btn.disabled = true;
+    btn.textContent = 'Publishing…';
+    try {
+        await bb.publishHospitalStock({
+            name: document.getElementById('stockName').value,
+            sourceType: document.getElementById('stockType').value,
+            bloodGroup: document.getElementById('stockBloodGroup').value,
+            units: document.getElementById('stockUnits').value,
+            city: document.getElementById('stockCity').value,
+            contactPublic: document.getElementById('stockPhone').value,
+            address: document.getElementById('stockAddress').value
+        });
+        showToast('✅ Live hospital stock published!', 'success');
+        document.getElementById('stockBloodGroup').value = '';
+        await renderStaffQueue();
+    } catch (err) {
+        showToast(err.message || 'Could not publish stock.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '+ Publish Live Stock';
+    }
+});
+
+document.getElementById('staffManagedStockList')?.addEventListener('click', async (e) => {
+    const unitBtn = e.target.closest('[data-stock-id]');
+    if (unitBtn) {
+        try {
+            await bb.updateStockUnits(unitBtn.dataset.stockId, Number(unitBtn.dataset.nextUnits));
+            showToast('Stock units updated.', 'success', 2000);
+            await renderStaffQueue();
+        } catch (err) {
+            showToast(err.message || 'Update failed.', 'error');
+        }
+        return;
+    }
+    const delBtn = e.target.closest('[data-del-stock]');
+    if (delBtn) {
+        try {
+            await bb.deleteStockEntry(delBtn.dataset.delStock);
+            showToast('Stock entry deleted.', 'info', 2500);
+            await renderStaffQueue();
+        } catch (err) {
+            showToast(err.message || 'Delete failed.', 'error');
+        }
+    }
+});
+
+document.getElementById('clearSampleStockBtn')?.addEventListener('click', async () => {
+    try {
+        await bb.clearSampleSeedStock();
+        showToast('🗑️ Cleared unclaimed sample seed rows from live inventory.', 'success');
+        await renderStaffQueue();
+    } catch (err) {
+        showToast(err.message || 'Could not clear sample rows.', 'error');
+    }
+});
+
+document.getElementById('staffCampForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('publishCampBtn');
+    btn.disabled = true;
+    btn.textContent = 'Adding Camp…';
+    try {
+        await bb.createDonationCamp({
+            title: document.getElementById('campTitle').value,
+            organizer: document.getElementById('campOrganizer').value,
+            city: document.getElementById('campCity').value,
+            address: document.getElementById('campAddress').value,
+            startsAt: document.getElementById('campStarts').value,
+            endsAt: document.getElementById('campEnds').value
+        });
+        e.target.reset();
+        showToast('🏕️ Donation camp added! It is now live on Camps Map.', 'success');
+    } catch (err) {
+        showToast(err.message || 'Could not add donation camp.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '+ Add Donation Camp';
     }
 });
 

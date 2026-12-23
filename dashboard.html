@@ -150,20 +150,131 @@
             <div id="dashMyRequestsList" class="queue-list"></div>
         </section>
 
-        <!-- Hospital / Admin Verification Queue -->
+        <!-- Pending Hospital Approval Notice -->
+        <section class="dash-card span-12" id="dashPendingHospitalBanner" style="display:none; border-color:#fcd34d; background:var(--warning-bg);">
+            <div class="dash-card-header" style="margin-bottom:6px;">
+                <h2>🏥 Hospital Verification Pending</h2>
+                <span class="status-pill pending">PENDING ADMIN APPROVAL</span>
+            </div>
+            <p style="font-size:13px; color:#92400e;">
+                Your hospital account is registered and waiting for an Admin to verify it. Once approved, you will unlock live hospital blood stock publishing, donation camp creation, and the verification queue.
+            </p>
+        </section>
+
+        <!-- Hospital / Admin Verification Queue & Live Stock Manager -->
         <section class="dash-card span-12" id="dashStaffSection" style="display:none;">
             <div class="dash-card-header">
-                <h2>🏥 Hospital &amp; Admin Verification Queue</h2>
-                <span class="status-pill matched" id="staffQueueBadge">Staff Tools</span>
+                <h2>🏥 Hospital &amp; Admin Control Center</h2>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <button type="button" class="reset-btn" id="clearSampleStockBtn" style="display:none;">🗑️ Clear Unclaimed Sample Stock</button>
+                    <span class="status-pill matched" id="staffQueueBadge">Verified Staff</span>
+                </div>
             </div>
+
             <div class="dash-container" style="padding:0; gap:20px;">
+                <!-- Live Stock Publisher -->
+                <div class="span-6">
+                    <h3 style="font-size:15px; font-weight:800; margin-bottom:10px;">🩸 Publish Live Hospital / Blood Bank Stock</h3>
+                    <form id="staffStockForm" class="modal-form">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="stockName">Center / Hospital Name *</label>
+                                <input type="text" id="stockName" required placeholder="e.g. City Care Blood Bank">
+                            </div>
+                            <div class="form-group">
+                                <label for="stockType">Source Type *</label>
+                                <select id="stockType" required>
+                                    <option value="Hospital">🏥 Hospital</option>
+                                    <option value="Blood Bank">🏦 Blood Bank</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="stockBloodGroup">Blood Group *</label>
+                                <select id="stockBloodGroup" required>
+                                    <option value="">Select</option>
+                                    <option value="A+">A+</option><option value="A-">A-</option>
+                                    <option value="B+">B+</option><option value="B-">B-</option>
+                                    <option value="AB+">AB+</option><option value="AB-">AB-</option>
+                                    <option value="O+">O+</option><option value="O-">O-</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="stockUnits">Available Units *</label>
+                                <input type="number" id="stockUnits" min="0" max="500" value="5" required>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="stockCity">City *</label>
+                                <input type="text" id="stockCity" required placeholder="Delhi, Mumbai…">
+                            </div>
+                            <div class="form-group">
+                                <label for="stockPhone">Public Helpline *</label>
+                                <input type="tel" id="stockPhone" required placeholder="+91 11-2658-8500">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="stockAddress">Address</label>
+                            <input type="text" id="stockAddress" placeholder="Full street / campus address">
+                        </div>
+                        <button type="submit" class="primary-btn full-width" id="publishStockBtn">+ Publish Live Stock</button>
+                    </form>
+                </div>
+
+                <!-- Live Stock List -->
+                <div class="span-6">
+                    <h3 style="font-size:15px; font-weight:800; margin-bottom:10px;">📦 Manage Live Inventory Units</h3>
+                    <div id="staffManagedStockList" class="queue-list" style="max-height:360px; overflow-y:auto;"></div>
+                </div>
+
+                <!-- Verification Queue -->
                 <div class="span-6">
                     <h3 style="font-size:15px; font-weight:800; margin-bottom:10px;">Pending Inventory &amp; Profile Verifications</h3>
                     <div id="staffPendingVerifications" class="queue-list"></div>
                 </div>
+
+                <!-- Emergency Dispatch Queue -->
                 <div class="span-6">
                     <h3 style="font-size:15px; font-weight:800; margin-bottom:10px;">Live Emergency Dispatch Queue</h3>
                     <div id="staffRequestsQueue" class="queue-list"></div>
+                </div>
+
+                <!-- Publish Donation Camp -->
+                <div class="span-12" style="border-top:1px solid var(--border-color); padding-top:18px;">
+                    <h3 style="font-size:15px; font-weight:800; margin-bottom:10px;">🏕️ Publish Real Donation Camp (Shows on Camps Map)</h3>
+                    <form id="staffCampForm" class="modal-form">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="campTitle">Camp Title *</label>
+                                <input type="text" id="campTitle" required placeholder="e.g. AIIMS Campus Blood Drive">
+                            </div>
+                            <div class="form-group">
+                                <label for="campOrganizer">Organizer *</label>
+                                <input type="text" id="campOrganizer" required placeholder="Hospital or NGO name">
+                            </div>
+                            <div class="form-group">
+                                <label for="campCity">City *</label>
+                                <input type="text" id="campCity" required placeholder="Delhi">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="campAddress">Venue Address *</label>
+                                <input type="text" id="campAddress" required placeholder="Venue street & landmark">
+                            </div>
+                            <div class="form-group">
+                                <label for="campStarts">Starts At *</label>
+                                <input type="datetime-local" id="campStarts" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="campEnds">Ends At *</label>
+                                <input type="datetime-local" id="campEnds" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="secondary-btn" id="publishCampBtn">+ Add Donation Camp</button>
+                    </form>
                 </div>
             </div>
         </section>
