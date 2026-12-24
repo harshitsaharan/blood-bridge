@@ -463,6 +463,7 @@
             const { data, error } = await state.client
                 .from('blood_inventory')
                 .select('id, owner_id, name, blood_group, city, address, units, source_type, contact_public, lat, lng, verified, verification_status, last_updated')
+                .gt('units', 0)
                 .order('last_updated', { ascending: false });
 
             if (!error && Array.isArray(data)) {
@@ -618,10 +619,11 @@
         return data;
     }
 
-    async function submitBloodRequest({ patientName, bloodGroup, hospitalName, city = '', units = 1, urgency = 'urgent', phone, voucherCode = '' }) {
+    async function submitBloodRequest({ patientName, bloodGroup, hospitalName, city = '', units = 1, urgency = 'urgent', phone, voucherCode = '', targetInventoryId = null, targetOwnerId = null }) {
         const coords = state.userCoords || getFallbackCityCoords(city) || { lat: null, lng: null };
 
         if (state.client && state.user) {
+            const isUuid = (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
             const { data: reqRow, error } = await state.client
                 .from('blood_requests')
                 .insert({
@@ -633,6 +635,8 @@
                     units_needed: Number(units) || 1,
                     urgency,
                     contact_phone: phone,
+                    target_inventory_id: isUuid(targetInventoryId) ? targetInventoryId : null,
+                    target_owner_id: isUuid(targetOwnerId) ? targetOwnerId : null,
                     lat: coords.lat,
                     lng: coords.lng
                 })
@@ -694,6 +698,26 @@
         if (error) throw error;
         if (!data?.ok) throw new Error(data?.message || 'Action failed.');
         return data.offer;
+    }
+
+    async function respondToDirectRequest(requestId, decision) {
+        if (!state.client || !state.user) throw new Error('Sign in required.');
+        const { data, error } = await state.client.rpc('respond_to_direct_request', {
+            p_request_id: requestId,
+            p_decision: decision
+        });
+        if (error) throw error;
+        if (!data?.ok) throw new Error(data?.message || 'Action failed.');
+        return data.request;
+    }
+
+    async function deleteBloodRequest(requestId) {
+        if (!state.client || !state.user) throw new Error('Sign in required.');
+        const { error } = await state.client
+            .from('blood_requests')
+            .delete()
+            .eq('id', requestId);
+        if (error) throw error;
     }
 
     async function fetchCamps(fallbackCamps = []) {
@@ -806,7 +830,7 @@
     // --------------------------------------------------------
     // 7. REALTIME SUBSCRIPTIONS
     // --------------------------------------------------------
-    function subscribeRealtime({ onAlert, onInventory, onVoucher, onOffer } = {}) {
+    function subscribeRealtime({ onAlert, onInventory, onVoucher, onOffer, onRequest } = {}) {
         if (!state.client) return () => {};
 
         const channel = state.client.channel('blood-bridge-live');
@@ -840,6 +864,14 @@
                 'postgres_changes',
                 { event: '*', schema: 'public', table: 'blood_request_offers' },
                 (payload) => onOffer(payload)
+            );
+        }
+
+        if (onRequest && state.user) {
+            channel.on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'blood_requests' },
+                (payload) => onRequest(payload)
             );
         }
 
@@ -1113,6 +1145,8 @@
         fetchCriticalAlerts,
         offerToFulfillRequest,
         respondToDonorOffer,
+        respondToDirectRequest,
+        deleteBloodRequest,
         fetchCamps,
         fetchPublicStats,
         fetchCampRsvpSummary,

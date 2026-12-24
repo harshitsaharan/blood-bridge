@@ -132,6 +132,18 @@
             <div id="qrVerifyResult" class="review-card" style="display:none;"></div>
         </section>
 
+        <!-- Direct Requests Sent To You (Two-Way Donor Inbox) -->
+        <section class="dash-card span-12" id="dashIncomingDirectCard" style="display:none; border-color:var(--primary);">
+            <div class="dash-card-header">
+                <h2>📩 Direct Blood Requests Sent To You</h2>
+                <span class="status-pill critical" id="incomingDirectBadge">0 Pending</span>
+            </div>
+            <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
+                Requests sent directly to your donor/hospital card. Accept to share your contact, or mark Fulfilled once donated (automatically updates your active availability).
+            </p>
+            <div id="dashIncomingDirectList" class="queue-list"></div>
+        </section>
+
         <!-- My Assurance Passes -->
         <section class="dash-card span-6">
             <div class="dash-card-header">

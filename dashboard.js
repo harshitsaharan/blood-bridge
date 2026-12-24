@@ -345,6 +345,68 @@ document.getElementById('scanCameraQrBtn')?.addEventListener('click', async () =
 // ------------------------------------------------------------
 // MY REQUESTS & HOSPITAL/ADMIN QUEUE
 // ------------------------------------------------------------
+async function renderIncomingDirectRequests() {
+    const card = document.getElementById('dashIncomingDirectCard');
+    const container = document.getElementById('dashIncomingDirectList');
+    const badge = document.getElementById('incomingDirectBadge');
+    if (!card || !container) return;
+
+    if (!bb.isConfigured() || !bb.isAuthenticated()) {
+        card.style.display = 'none';
+        return;
+    }
+
+    const { data, error } = await bb.getClient()
+        .from('blood_requests')
+        .select('*')
+        .eq('target_owner_id', bb.getUser().id)
+        .in('status', ['open', 'matched', 'dispatched'])
+        .order('created_at', { ascending: false });
+
+    if (error || !data?.length) {
+        card.style.display = 'none';
+        container.innerHTML = '';
+        return;
+    }
+
+    card.style.display = 'block';
+    if (badge) badge.textContent = `${data.length} Active`;
+
+    container.innerHTML = data.map(r => `
+        <div class="queue-item">
+            <div>
+                <strong>🩸 ${bb.escapeHtml(r.blood_group)} • ${bb.escapeHtml(r.units_needed)} unit(s) for ${bb.escapeHtml(r.patient_name)}</strong>
+                <span class="status-pill ${bb.escapeHtml(r.status)}" style="margin-left:6px;">${bb.escapeHtml(r.status)}</span>
+                <div class="queue-meta">${bb.escapeHtml(r.hospital_name)} • 📞 ${bb.escapeHtml(r.contact_phone)} • Urgency: ${bb.escapeHtml(r.urgency)}</div>
+            </div>
+            <div class="queue-actions">
+                ${r.status === 'open' ? `<button type="button" class="copy-btn" data-direct-req="${bb.escapeHtml(r.id)}" data-direct-decision="accepted">✅ Accept &amp; Share Contact</button>` : ''}
+                <button type="button" class="req-unit-btn" data-direct-req="${bb.escapeHtml(r.id)}" data-direct-decision="fulfilled">🩸 Mark Fulfilled</button>
+                <button type="button" class="reset-btn" data-direct-req="${bb.escapeHtml(r.id)}" data-direct-decision="declined">✕ Decline</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+document.getElementById('dashIncomingDirectList')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-direct-req]');
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+        await bb.respondToDirectRequest(btn.dataset.directReq, btn.dataset.directDecision);
+        const msg = btn.dataset.directDecision === 'accepted'
+            ? '✅ Accepted! Requester can now see your contact.'
+            : btn.dataset.directDecision === 'fulfilled'
+                ? '🩸 Marked fulfilled and updated active availability!'
+                : 'Request declined.';
+        showToast(msg, 'success', 4000);
+        await refreshAll();
+    } catch (err) {
+        showToast(err.message || 'Could not update request.', 'error');
+        btn.disabled = false;
+    }
+});
+
 async function renderMyRequests() {
     const container = document.getElementById('dashMyRequestsList');
     if (!container) return;
@@ -403,9 +465,11 @@ async function renderMyRequests() {
                     <div class="queue-meta">${bb.escapeHtml(r.hospital_name)} • Urgency: ${bb.escapeHtml(r.urgency)} ${r.voucher_redeemed ? '• 🎟️ Voucher Applied' : ''}</div>
                 </div>
                 <div class="queue-actions">
-                    ${r.status === 'open'
-                        ? `<button type="button" class="reset-btn" data-cancel-req="${bb.escapeHtml(r.id)}">Cancel</button>`
+                    ${(r.status === 'open' || r.status === 'matched')
+                        ? `<button type="button" class="req-unit-btn" data-fulfill-own-req="${bb.escapeHtml(r.id)}">✅ Fulfilled</button>
+                           <button type="button" class="reset-btn" data-cancel-req="${bb.escapeHtml(r.id)}">Cancel</button>`
                         : ''}
+                    <button type="button" class="reset-btn" data-delete-req="${bb.escapeHtml(r.id)}" title="Delete Request">🗑️ Delete</button>
                 </div>
             </div>
             ${offersHtml}
@@ -424,6 +488,34 @@ document.getElementById('dashMyRequestsList')?.addEventListener('click', async (
         } catch (err) {
             showToast(err.message || 'Action failed.', 'error');
             offerBtn.disabled = false;
+        }
+        return;
+    }
+
+    const fulfillOwnBtn = e.target.closest('[data-fulfill-own-req]');
+    if (fulfillOwnBtn) {
+        fulfillOwnBtn.disabled = true;
+        try {
+            await bb.respondToDirectRequest(fulfillOwnBtn.dataset.fulfillOwnReq, 'fulfilled');
+            showToast('🩸 Request marked fulfilled!', 'success');
+            await refreshAll();
+        } catch (err) {
+            showToast(err.message || 'Could not mark fulfilled.', 'error');
+            fulfillOwnBtn.disabled = false;
+        }
+        return;
+    }
+
+    const delBtn = e.target.closest('[data-delete-req]');
+    if (delBtn) {
+        delBtn.disabled = true;
+        try {
+            await bb.deleteBloodRequest(delBtn.dataset.deleteReq);
+            showToast('🗑️ Request deleted.', 'info');
+            await refreshAll();
+        } catch (err) {
+            showToast(err.message || 'Could not delete request.', 'error');
+            delBtn.disabled = false;
         }
         return;
     }
@@ -780,7 +872,13 @@ document.getElementById('staffCampForm')?.addEventListener('submit', async (e) =
 
 async function refreshAll() {
     renderProfilePanel();
-    await Promise.all([renderVouchers(), renderMyRequests(), renderOpenCommunityRequests(), renderStaffQueue()]);
+    await Promise.all([
+        renderIncomingDirectRequests(),
+        renderVouchers(),
+        renderMyRequests(),
+        renderOpenCommunityRequests(),
+        renderStaffQueue()
+    ]);
 }
 
 (async function bootstrapDashboard() {
@@ -810,6 +908,15 @@ async function refreshAll() {
         onOffer: () => {
             renderMyRequests();
             renderOpenCommunityRequests();
+        },
+        onRequest: (payload) => {
+            const uid = bb.getUser()?.id;
+            if (payload.eventType === 'INSERT' && payload.new?.target_owner_id === uid) {
+                showToast(`📩 New direct request for ${payload.new.blood_group} from ${payload.new.patient_name}!`, 'warning', 6000);
+            }
+            renderIncomingDirectRequests();
+            renderMyRequests();
+            renderStaffQueue();
         },
         onVoucher: () => renderVouchers()
     });

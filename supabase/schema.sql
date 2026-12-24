@@ -270,24 +270,31 @@ CREATE TABLE IF NOT EXISTS public.blood_requests (
                          CHECK (status IN ('open', 'matched', 'dispatched', 'fulfilled', 'cancelled')),
     matched_inventory_id uuid REFERENCES public.blood_inventory(id) ON DELETE SET NULL,
     matched_by           uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+    target_inventory_id  uuid REFERENCES public.blood_inventory(id) ON DELETE SET NULL,
+    target_owner_id      uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
     lat                  double precision,
     lng                  double precision,
     created_at           timestamptz NOT NULL DEFAULT now(),
     updated_at           timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.blood_requests ADD COLUMN IF NOT EXISTS target_inventory_id uuid REFERENCES public.blood_inventory(id) ON DELETE SET NULL;
+ALTER TABLE public.blood_requests ADD COLUMN IF NOT EXISTS target_owner_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL;
+
 CREATE INDEX IF NOT EXISTS idx_requests_requester ON public.blood_requests (requester_id);
+CREATE INDEX IF NOT EXISTS idx_requests_target_owner ON public.blood_requests (target_owner_id);
 CREATE INDEX IF NOT EXISTS idx_requests_status_urgency ON public.blood_requests (status, urgency);
 
 ALTER TABLE public.blood_requests ENABLE ROW LEVEL SECURITY;
 
--- Requesters can view their own requests; verified hospitals & admins can view all
+-- Requesters, targeted donors/hospitals, and verified staff can view
 DROP POLICY IF EXISTS "requests_select_own_or_staff" ON public.blood_requests;
 CREATE POLICY "requests_select_own_or_staff"
     ON public.blood_requests FOR SELECT
     TO authenticated
     USING (
         requester_id = auth.uid()
+        OR target_owner_id = auth.uid()
         OR public.is_verified_hospital_or_admin()
     );
 
@@ -304,12 +311,20 @@ CREATE POLICY "requests_update_own_or_staff"
     TO authenticated
     USING (
         requester_id = auth.uid()
+        OR target_owner_id = auth.uid()
         OR public.is_verified_hospital_or_admin()
     )
     WITH CHECK (
         requester_id = auth.uid()
+        OR target_owner_id = auth.uid()
         OR public.is_verified_hospital_or_admin()
     );
+
+DROP POLICY IF EXISTS "requests_delete_own_or_admin" ON public.blood_requests;
+CREATE POLICY "requests_delete_own_or_admin"
+    ON public.blood_requests FOR DELETE
+    TO authenticated
+    USING (requester_id = auth.uid() OR public.is_admin());
 
 -- Non-PII public/realtime alert feed populated by trigger from blood_requests
 CREATE TABLE IF NOT EXISTS public.blood_request_alerts (
@@ -912,7 +927,7 @@ GRANT SELECT ON public.blood_inventory TO anon, authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.blood_inventory TO authenticated;
 
 REVOKE ALL ON public.blood_requests FROM anon;
-GRANT SELECT, INSERT, UPDATE ON public.blood_requests TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.blood_requests TO authenticated;
 
 GRANT SELECT ON public.blood_request_alerts TO anon, authenticated;
 
@@ -1229,6 +1244,101 @@ GRANT EXECUTE ON FUNCTION public.offer_to_fulfill_request(uuid, text, text) TO a
 REVOKE ALL ON FUNCTION public.respond_to_donor_offer(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.respond_to_donor_offer(uuid, text) TO authenticated;
 
+-- Direct Request Two-Way Response (Accept / Fulfill / Decline)
+CREATE OR REPLACE FUNCTION public.respond_to_direct_request(
+    p_request_id uuid,
+    p_decision   text -- 'accepted' | 'fulfilled' | 'declined'
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid      uuid := auth.uid();
+    v_req      public.blood_requests%ROWTYPE;
+    v_profile  public.profiles%ROWTYPE;
+    v_is_staff boolean := public.is_verified_hospital_or_admin();
+    v_inv_id   uuid;
+BEGIN
+    IF v_uid IS NULL THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'AUTH_REQUIRED');
+    END IF;
+    IF p_decision NOT IN ('accepted', 'fulfilled', 'declined') THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'INVALID_DECISION');
+    END IF;
+
+    SELECT * INTO v_req FROM public.blood_requests WHERE id = p_request_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'NOT_FOUND');
+    END IF;
+
+    IF v_req.target_owner_id <> v_uid AND v_req.requester_id <> v_uid AND NOT v_is_staff THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'FORBIDDEN', 'message', 'Not authorized for this request.');
+    END IF;
+
+    SELECT * INTO v_profile FROM public.profiles WHERE id = v_uid;
+
+    IF p_decision = 'accepted' THEN
+        UPDATE public.blood_requests SET
+            status               = 'matched',
+            matched_inventory_id = COALESCE(target_inventory_id, matched_inventory_id),
+            matched_by           = v_uid,
+            updated_at           = now()
+        WHERE id = p_request_id
+        RETURNING * INTO v_req;
+
+        INSERT INTO public.blood_request_offers (
+            request_id, donor_id, donor_name, donor_blood_group, donor_city, donor_phone, note, status
+        )
+        VALUES (
+            p_request_id,
+            v_uid,
+            COALESCE(NULLIF(v_profile.full_name, ''), NULLIF(v_profile.email, ''), 'Verified Donor'),
+            v_profile.blood_group,
+            COALESCE(v_profile.city, ''),
+            COALESCE(v_profile.phone, ''),
+            'Accepted direct request',
+            'accepted'
+        )
+        ON CONFLICT (request_id, donor_id) DO UPDATE SET
+            donor_phone = COALESCE(NULLIF(EXCLUDED.donor_phone, ''), public.blood_request_offers.donor_phone),
+            status      = 'accepted';
+
+    ELSIF p_decision = 'fulfilled' THEN
+        UPDATE public.blood_requests SET
+            status     = 'fulfilled',
+            updated_at = now()
+        WHERE id = p_request_id
+        RETURNING * INTO v_req;
+
+        UPDATE public.blood_request_offers SET status = 'completed'
+        WHERE request_id = p_request_id AND status IN ('offered', 'accepted');
+
+        -- Decrement matched/target inventory so completed donor card leaves active search
+        v_inv_id := COALESCE(v_req.matched_inventory_id, v_req.target_inventory_id);
+        IF v_inv_id IS NOT NULL THEN
+            UPDATE public.blood_inventory SET
+                units        = GREATEST(0, units - GREATEST(1, COALESCE(v_req.units_needed, 1))),
+                last_updated = now()
+            WHERE id = v_inv_id;
+        END IF;
+
+    ELSIF p_decision = 'declined' THEN
+        UPDATE public.blood_requests SET
+            status     = 'cancelled',
+            updated_at = now()
+        WHERE id = p_request_id
+        RETURNING * INTO v_req;
+    END IF;
+
+    RETURN jsonb_build_object('ok', true, 'request', row_to_json(v_req));
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.respond_to_direct_request(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.respond_to_direct_request(uuid, text) TO authenticated;
+
 
 -- ------------------------------------------------------------
 -- 7. REALTIME PUBLICATION
@@ -1261,6 +1371,13 @@ BEGIN
         WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'blood_request_offers'
     ) THEN
         ALTER PUBLICATION supabase_realtime ADD TABLE public.blood_request_offers;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'blood_requests'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.blood_requests;
     END IF;
 END;
 $$;

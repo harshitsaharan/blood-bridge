@@ -422,6 +422,11 @@ function renderPage() {
             ? `<a href="tel:${bb.escapeHtml(safeTelHref)}" class="call-btn" title="Call">📞 Call</a>`
             : `<button type="button" class="call-btn reveal-contact-btn" data-action="reveal-contact" data-id="${bb.escapeHtml(item.id)}">🔓 Reveal</button>`;
 
+        const isOwnListing = Boolean(item.ownerId && bb.getUser()?.id === item.ownerId);
+        const ownerRemoveHtml = isOwnListing
+            ? `<button type="button" class="reset-btn" data-action="remove-own-listing" data-id="${bb.escapeHtml(item.id)}" title="Remove your listing">🗑️</button>`
+            : "";
+
         card.innerHTML = `
             <div class="rc-top-bar">
                 <span class="blood-badge">${bb.escapeHtml(item.bloodGroup)}</span>
@@ -480,6 +485,7 @@ function renderPage() {
                         🩸 Request
                     </button>
                     ${contactActionHtml}
+                    ${ownerRemoveHtml}
                 </div>
             </div>
         `;
@@ -503,7 +509,19 @@ document.getElementById("searchResults")?.addEventListener("click", async (e) =>
     if (!item) return;
 
     if (action === "request-unit") {
-        prefillRequest(item.bloodGroup, item.name, item.city);
+        prefillRequest(item.bloodGroup, item.name, item.city, item);
+    } else if (action === "remove-own-listing") {
+        btn.disabled = true;
+        try {
+            await bb.deleteStockEntry(item.id);
+            bloodInventory = bloodInventory.filter(x => String(x.id) !== String(item.id));
+            filterInventory();
+            await refreshLiveStats();
+            showToast("🗑️ Removed your donor listing from Find Blood.", "info", 3000);
+        } catch (err) {
+            btn.disabled = false;
+            showToast(err.message || "Could not remove listing.", "error");
+        }
     } else if (action === "reveal-contact") {
         if (!bb.isConfigured() || !bb.isAuthenticated()) {
             showToast("Sign in and submit a matching blood request to reveal donor phone numbers.", "warning", 4500);
@@ -1187,11 +1205,36 @@ document.querySelectorAll(".wallet-tab").forEach(tab => {
 // ==========================================
 // 15. REQUEST BLOOD & ATOMIC VOUCHER REDEMPTION
 // ==========================================
-function prefillRequest(bloodGroup, hospital, city) {
+let pendingRequestTarget = null;
+
+function setRequestTarget(item = null) {
+    const banner = document.getElementById("reqTargetBanner");
+    if (item && item.id) {
+        pendingRequestTarget = {
+            inventoryId: item.id,
+            ownerId: item.ownerId || null,
+            name: item.name
+        };
+        if (banner) {
+            banner.style.display = "block";
+            banner.innerHTML = `📩 <strong>Direct Request:</strong> Sending directly to <strong>${bb.escapeHtml(item.name)}</strong>. <button type="button" id="clearReqTargetBtn" style="margin-left:8px; background:transparent; text-decoration:underline; font-weight:700; cursor:pointer; color:inherit;">Clear</button>`;
+            document.getElementById("clearReqTargetBtn")?.addEventListener("click", () => setRequestTarget(null));
+        }
+    } else {
+        pendingRequestTarget = null;
+        if (banner) {
+            banner.style.display = "none";
+            banner.textContent = "";
+        }
+    }
+}
+
+function prefillRequest(bloodGroup, hospital, city, item = null) {
     const bgEl = document.getElementById("reqBloodGroup");
     const hospEl = document.getElementById("reqHospital");
     if (bgEl) bgEl.value = bloodGroup;
     if (hospEl && hospital) hospEl.value = `${hospital}, ${city}`;
+    setRequestTarget(item);
 
     const activePass = userVouchers.find(v => !v.redeemed);
     if (activePass) {
@@ -1293,8 +1336,11 @@ document.getElementById("requestForm")?.addEventListener("submit", async (e) => 
             units,
             urgency,
             phone,
-            voucherCode: enteredCode
+            voucherCode: enteredCode,
+            targetInventoryId: pendingRequestTarget?.inventoryId || null,
+            targetOwnerId: pendingRequestTarget?.ownerId || null
         });
+        setRequestTarget(null);
 
         let voucherApplied = false;
         if (res.mode === "supabase") {
@@ -1715,6 +1761,15 @@ function startRealtimeListeners() {
         onVoucher: async () => {
             await syncVouchersFromDb();
             await refreshLiveStats();
+        },
+        onRequest: (payload) => {
+            const uid = bb.getUser()?.id;
+            if (!uid || !payload.new) return;
+            if (payload.eventType === "INSERT" && payload.new.target_owner_id === uid) {
+                showToast(`📩 Direct request from ${payload.new.patient_name} for ${payload.new.blood_group}! Open Dashboard to Accept or Fulfill.`, "warning", 7000);
+            } else if (payload.eventType === "UPDATE" && payload.new.requester_id === uid) {
+                showToast(`🩸 Your ${payload.new.blood_group} request is now: ${String(payload.new.status).toUpperCase()}`, "info", 5000);
+            }
         }
     });
 }
