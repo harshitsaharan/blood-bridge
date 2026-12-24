@@ -1,6 +1,6 @@
 // Blood Bridge Service Worker (Subpath / GitHub Pages Safe)
 // Cache version — bump this string to force a full cache refresh
-const CACHE_NAME = 'bb-cache-v4';
+const CACHE_NAME = 'bb-cache-v5';
 
 // Local app shell assets (all relative paths for subpath hosting)
 const LOCAL_ASSETS = [
@@ -54,7 +54,7 @@ self.addEventListener('install', (event) => {
           console.warn(`[SW] Failed to cache CDN asset: ${CDN_ASSETS[i]}`, result.reason);
         }
       });
-    })
+    }).then(() => self.skipWaiting())
   );
 });
 
@@ -94,7 +94,7 @@ self.addEventListener('fetch', (event) => {
       event.request.headers.get('accept').includes('text/html'));
 
   event.respondWith(
-    fetch(event.request)
+    fetch(reqUrl.origin === self.location.origin ? new Request(event.request, { cache: 'no-cache' }) : event.request)
       .then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200 && reqUrl.origin === self.location.origin) {
           const responseClone = networkResponse.clone();

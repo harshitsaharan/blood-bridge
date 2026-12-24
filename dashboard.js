@@ -393,7 +393,15 @@ document.getElementById('dashIncomingDirectList')?.addEventListener('click', asy
     if (!btn) return;
     btn.disabled = true;
     try {
-        await bb.respondToDirectRequest(btn.dataset.directReq, btn.dataset.directDecision);
+        if (typeof bb.respondToDirectRequest === 'function') {
+            await bb.respondToDirectRequest(btn.dataset.directReq, btn.dataset.directDecision);
+        } else {
+            const { data, error } = await bb.getClient().rpc('respond_to_direct_request', {
+                p_request_id: btn.dataset.directReq,
+                p_decision: btn.dataset.directDecision
+            });
+            if (error || !data?.ok) throw new Error(error?.message || data?.message || 'Action failed.');
+        }
         const msg = btn.dataset.directDecision === 'accepted'
             ? '✅ Accepted! Requester can now see your contact.'
             : btn.dataset.directDecision === 'fulfilled'
@@ -496,7 +504,15 @@ document.getElementById('dashMyRequestsList')?.addEventListener('click', async (
     if (fulfillOwnBtn) {
         fulfillOwnBtn.disabled = true;
         try {
-            await bb.respondToDirectRequest(fulfillOwnBtn.dataset.fulfillOwnReq, 'fulfilled');
+            if (typeof bb.respondToDirectRequest === 'function') {
+                await bb.respondToDirectRequest(fulfillOwnBtn.dataset.fulfillOwnReq, 'fulfilled');
+            } else {
+                const { data, error } = await bb.getClient().rpc('respond_to_direct_request', {
+                    p_request_id: fulfillOwnBtn.dataset.fulfillOwnReq,
+                    p_decision: 'fulfilled'
+                });
+                if (error || !data?.ok) throw new Error(error?.message || data?.message || 'Failed');
+            }
             showToast('🩸 Request marked fulfilled!', 'success');
             await refreshAll();
         } catch (err) {
@@ -510,7 +526,12 @@ document.getElementById('dashMyRequestsList')?.addEventListener('click', async (
     if (delBtn) {
         delBtn.disabled = true;
         try {
-            await bb.deleteBloodRequest(delBtn.dataset.deleteReq);
+            if (typeof bb.deleteBloodRequest === 'function') {
+                await bb.deleteBloodRequest(delBtn.dataset.deleteReq);
+            } else {
+                const { error } = await bb.getClient().from('blood_requests').delete().eq('id', delBtn.dataset.deleteReq);
+                if (error) throw error;
+            }
             showToast('🗑️ Request deleted.', 'info');
             await refreshAll();
         } catch (err) {
