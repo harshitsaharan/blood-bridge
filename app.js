@@ -1347,6 +1347,8 @@ document.getElementById("requestForm")?.addEventListener("submit", async (e) => 
             voucherApplied = Boolean(res.voucherApplied);
             if (res.voucherWarning) showToast(res.voucherWarning, "warning", 5000);
             await syncVouchersFromDb();
+            await renderHomeOpenRequests();
+            await bb.refreshNotificationBadge();
         } else {
             // Guest draft fallback
             const drafts = loadGuestJson("bb_draft_requests", []);
@@ -1732,12 +1734,107 @@ async function refreshLiveStats() {
     setStatCounter("stat5", vouchers);
 }
 
+async function renderHomeOpenRequests() {
+    const grid = document.getElementById("homeOpenRequestsGrid");
+    const countBadge = document.getElementById("homeOpenReqCount");
+    if (!grid) return;
+
+    if (!bb.isConfigured()) {
+        grid.innerHTML = `<div class="no-results"><p>Connect Supabase to browse live open blood requests.</p></div>`;
+        return;
+    }
+
+    const alerts = await bb.fetchCriticalAlerts(9);
+    if (countBadge) countBadge.textContent = `${alerts.length} Open`;
+
+    if (!alerts.length) {
+        grid.innerHTML = `<div class="no-results" style="grid-column:1 / -1;"><p>No open blood requests right now. Need blood? Click <strong>Raise Blood Request</strong> above.</p></div>`;
+        return;
+    }
+
+    const myOffersByReq = new Map();
+    if (bb.isAuthenticated()) {
+        const { data: myOffers } = await bb.getClient()
+            .from("blood_request_offers")
+            .select("id, request_id, status")
+            .eq("donor_id", bb.getUser().id);
+        (myOffers || []).forEach(o => myOffersByReq.set(o.request_id, o));
+    }
+
+    grid.innerHTML = alerts.map(a => {
+        const myOffer = myOffersByReq.get(a.request_id);
+        let actionHtml = `<button type="button" class="req-unit-btn" data-home-fulfill="${bb.escapeHtml(a.request_id)}">🙋 Fulfill Request</button>`;
+        if (myOffer && myOffer.status !== "withdrawn") {
+            actionHtml = `<a href="dashboard.html" class="copy-btn">Offer: ${bb.escapeHtml(myOffer.status)} →</a>`;
+        }
+        return `
+            <div class="blood-result-card">
+                <div class="rc-top-bar">
+                    <span class="blood-badge">${bb.escapeHtml(a.blood_group)}</span>
+                    <span class="units-badge units-badge-critical">
+                        <span class="units-num">${bb.escapeHtml(a.units_needed)}</span>
+                        <span class="units-label">Unit${Number(a.units_needed) !== 1 ? "s" : ""}</span>
+                    </span>
+                    <span class="urgency-mini ${a.urgency === "critical" ? "unit-critical" : "unit-low"}">${bb.escapeHtml(String(a.urgency || "urgent").toUpperCase())}</span>
+                </div>
+                <div class="rc-body">
+                    <div class="rc-name-row">
+                        <span class="rc-type-icon">🏥</span>
+                        <h4 class="rc-name">${bb.escapeHtml(a.hospital_name)}</h4>
+                    </div>
+                    <div class="rc-info-grid" style="margin-top:10px;">
+                        <div class="rc-info-item"><span class="rc-info-icon">📍</span><div><span class="rc-info-label">City</span><span class="rc-info-val">${bb.escapeHtml(a.city || "India")}</span></div></div>
+                        <div class="rc-info-item"><span class="rc-info-icon">📌</span><div><span class="rc-info-label">Status</span><span class="rc-info-val">${bb.escapeHtml(a.status)}</span></div></div>
+                    </div>
+                </div>
+                <div class="rc-footer">
+                    <div class="rc-verified"><span class="verified-dot"></span> ${bb.escapeHtml(new Date(a.created_at).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }))}</div>
+                    <div class="rc-actions">${actionHtml}</div>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+document.getElementById("homeOpenRequestsGrid")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-home-fulfill]");
+    if (!btn) return;
+    if (!bb.isAuthenticated()) {
+        showToast("Sign in first to fulfill this request.", "warning");
+        window.location.href = "login.html?redirect=index.html";
+        return;
+    }
+    let phone = bb.getProfile()?.phone || "";
+    if (!phone) {
+        phone = (window.prompt("Enter your contact phone number so the requester can call you:") || "").trim();
+    }
+    if (!phone) {
+        showToast("Phone number is required so the requester can contact you.", "warning");
+        return;
+    }
+    btn.disabled = true;
+    try {
+        await bb.offerToFulfillRequest(btn.dataset.homeFulfill, phone, "Offered from Home feed");
+        showToast("✅ Fulfill offer sent! The requester can now see your phone and accept.", "success", 5000);
+        await renderHomeOpenRequests();
+    } catch (err) {
+        showToast(err.message || "Could not send fulfill offer.", "error", 4500);
+        btn.disabled = false;
+    }
+});
+
+document.getElementById("homeCreateRequestBtn")?.addEventListener("click", () => {
+    setRequestTarget(null);
+    openModal("requestModal");
+});
+
 async function syncFromDatabase() {
     const invRes = await bb.fetchInventory(defaultInventory);
     bloodInventory = invRes.items;
     filterInventory();
     await syncVouchersFromDb();
     await refreshLiveStats();
+    await renderHomeOpenRequests();
     await bb.refreshNotificationBadge();
 
     if (bb.isConfigured()) {
@@ -1764,6 +1861,7 @@ function startRealtimeListeners() {
                 }
             }
             bb.refreshNotificationBadge();
+            renderHomeOpenRequests();
         },
         onInventory: async () => {
             const invRes = await bb.fetchInventory(defaultInventory);
@@ -1781,6 +1879,7 @@ function startRealtimeListeners() {
                 bb.sendBrowserNotification("🙋 Donor Offer Received", `${payload.new.donor_name} offered to fulfill your blood request.`, "dashboard.html");
             }
             bb.refreshNotificationBadge();
+            renderHomeOpenRequests();
         },
         onRequest: (payload) => {
             const uid = bb.getUser()?.id;
@@ -1801,6 +1900,7 @@ function startRealtimeListeners() {
                 );
             }
             bb.refreshNotificationBadge();
+            renderHomeOpenRequests();
         }
     });
 }

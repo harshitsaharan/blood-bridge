@@ -166,6 +166,18 @@
             <div id="dashMyRequestsList" class="queue-list"></div>
         </section>
 
+        <!-- Fulfiller Accepted Assignments (Shows Requester Contact once Accepted) -->
+        <section class="dash-card span-12" id="dashFulfillerAssignmentsCard" style="display:none; border-color:var(--success);">
+            <div class="dash-card-header">
+                <h2>🩸 Requests You Are Fulfilling (Accepted by Requester)</h2>
+                <span class="status-pill verified" id="fulfillerAssignBadge">0 Active</span>
+            </div>
+            <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
+                The requester accepted your offer — call them directly to coordinate, and click <strong>🩸 Mark Fulfilled</strong> once complete.
+            </p>
+            <div id="dashFulfillerAssignmentsList" class="queue-list"></div>
+        </section>
+
         <!-- Community Open Blood Requests (Donor Fulfillment Feed) -->
         <section class="dash-card span-12">
             <div class="dash-card-header">

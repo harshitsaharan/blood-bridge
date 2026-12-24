@@ -287,6 +287,21 @@
 
         <!-- Pagination -->
         <div class="pagination" id="pagination"></div>
+
+        <!-- Live Open Blood Requests (Fulfiller Feed) -->
+        <div style="max-width:1200px; margin:48px auto 0; padding-top:32px; border-top:1px solid var(--border-color);" id="openRequestsSection">
+            <div class="dash-card-header" style="margin-bottom:14px;">
+                <div>
+                    <h3 style="font-size:22px; font-weight:900;">🙋 Live Open Blood Requests <span class="status-pill critical" id="homeOpenReqCount" style="vertical-align:middle; margin-left:6px;">0 Open</span></h3>
+                    <p style="font-size:13px; color:var(--text-muted); margin-top:4px;">Need blood? Submit a request. Can donate? Click <strong>Fulfill Request</strong> to connect directly with the requester.</p>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="primary-btn" id="homeCreateRequestBtn">🚨 Raise Blood Request</button>
+                    <a href="dashboard.html" class="secondary-btn">📊 My Requests &amp; Offers</a>
+                </div>
+            </div>
+            <div class="results-container" id="homeOpenRequestsGrid"></div>
+        </div>
     </section>
 
     <!-- Live Stats Section -->

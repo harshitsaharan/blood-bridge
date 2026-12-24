@@ -720,6 +720,13 @@
         if (error) throw error;
     }
 
+    async function fetchFulfillerAssignments() {
+        if (!state.client || !state.user) return [];
+        const { data, error } = await state.client.rpc('get_fulfiller_active_assignments');
+        if (error) return [];
+        return data || [];
+    }
+
     async function fetchCamps(fallbackCamps = []) {
         if (state.client) {
             const { data, error } = await state.client
@@ -1291,6 +1298,7 @@
         respondToDonorOffer,
         respondToDirectRequest,
         deleteBloodRequest,
+        fetchFulfillerAssignments,
         fetchCamps,
         fetchPublicStats,
         fetchCampRsvpSummary,

@@ -1220,9 +1220,15 @@ BEGIN
         IF v_offer.donor_id <> v_uid AND NOT v_is_staff THEN
             RETURN jsonb_build_object('ok', false, 'error', 'FORBIDDEN');
         END IF;
+    ELSIF p_decision = 'completed' THEN
+        IF v_req.requester_id <> v_uid
+           AND NOT (v_offer.donor_id = v_uid AND v_offer.status = 'accepted')
+           AND NOT v_is_staff THEN
+            RETURN jsonb_build_object('ok', false, 'error', 'FORBIDDEN', 'message', 'Only the requester, accepted fulfiller, or staff can mark completed.');
+        END IF;
     ELSE
         IF v_req.requester_id <> v_uid AND NOT v_is_staff THEN
-            RETURN jsonb_build_object('ok', false, 'error', 'FORBIDDEN', 'message', 'Only the requester or staff can accept/complete.');
+            RETURN jsonb_build_object('ok', false, 'error', 'FORBIDDEN', 'message', 'Only the requester or staff can accept.');
         END IF;
     END IF;
 
@@ -1243,6 +1249,49 @@ GRANT EXECUTE ON FUNCTION public.offer_to_fulfill_request(uuid, text, text) TO a
 
 REVOKE ALL ON FUNCTION public.respond_to_donor_offer(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.respond_to_donor_offer(uuid, text) TO authenticated;
+
+-- Accepted Fulfiller Assignments (shares requester contact once requester accepts offer)
+CREATE OR REPLACE FUNCTION public.get_fulfiller_active_assignments()
+RETURNS TABLE (
+    offer_id      uuid,
+    offer_status  text,
+    request_id    uuid,
+    patient_name  text,
+    blood_group   text,
+    hospital_name text,
+    city          text,
+    units_needed  integer,
+    urgency       text,
+    contact_phone text,
+    req_status    text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT
+        o.id AS offer_id,
+        o.status AS offer_status,
+        r.id AS request_id,
+        r.patient_name,
+        r.blood_group,
+        r.hospital_name,
+        r.city,
+        r.units_needed,
+        r.urgency,
+        r.contact_phone,
+        r.status AS req_status
+    FROM public.blood_request_offers o
+    JOIN public.blood_requests r ON r.id = o.request_id
+    WHERE o.donor_id = auth.uid()
+      AND o.status IN ('accepted', 'completed')
+      AND r.status IN ('matched', 'dispatched', 'fulfilled')
+    ORDER BY o.created_at DESC;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_fulfiller_active_assignments() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_fulfiller_active_assignments() TO authenticated;
 
 -- Direct Request Two-Way Response (Accept / Fulfill / Decline)
 CREATE OR REPLACE FUNCTION public.respond_to_direct_request(

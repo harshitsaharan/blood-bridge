@@ -560,6 +560,58 @@ document.getElementById('dashMyRequestsList')?.addEventListener('click', async (
     }
 });
 
+async function renderFulfillerAssignments() {
+    const card = document.getElementById('dashFulfillerAssignmentsCard');
+    const container = document.getElementById('dashFulfillerAssignmentsList');
+    const badge = document.getElementById('fulfillerAssignBadge');
+    if (!card || !container) return;
+
+    if (!bb.isConfigured() || !bb.isAuthenticated()) {
+        card.style.display = 'none';
+        return;
+    }
+
+    const rows = typeof bb.fetchFulfillerAssignments === 'function' ? await bb.fetchFulfillerAssignments() : [];
+    if (!rows.length) {
+        card.style.display = 'none';
+        container.innerHTML = '';
+        return;
+    }
+
+    card.style.display = 'block';
+    if (badge) badge.textContent = `${rows.length} Active`;
+
+    container.innerHTML = rows.map(r => `
+        <div class="queue-item">
+            <div>
+                <strong>🩸 ${bb.escapeHtml(r.blood_group)} • ${bb.escapeHtml(r.units_needed)}u for ${bb.escapeHtml(r.patient_name)}</strong>
+                <span class="status-pill ${bb.escapeHtml(r.req_status)}" style="margin-left:6px;">${bb.escapeHtml(r.req_status)}</span>
+                <div class="queue-meta">${bb.escapeHtml(r.hospital_name)} (${bb.escapeHtml(r.city || 'India')}) • Requester Phone: <strong>${bb.escapeHtml(r.contact_phone)}</strong></div>
+            </div>
+            <div class="queue-actions">
+                <a href="tel:${bb.escapeHtml(bb.sanitizeTel(r.contact_phone))}" class="call-btn">📞 Call Requester</a>
+                ${r.offer_status === 'accepted' && r.req_status !== 'fulfilled'
+                    ? `<button type="button" class="req-unit-btn" data-fulfill-offer="${bb.escapeHtml(r.offer_id)}">🩸 Mark Fulfilled</button>`
+                    : ''}
+            </div>
+        </div>
+    `).join('');
+}
+
+document.getElementById('dashFulfillerAssignmentsList')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-fulfill-offer]');
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+        await bb.respondToDonorOffer(btn.dataset.fulfillOffer, 'completed');
+        showToast('🩸 Request marked fulfilled! Thank you for saving a life.', 'success', 4500);
+        await refreshAll();
+    } catch (err) {
+        showToast(err.message || 'Could not mark fulfilled.', 'error');
+        btn.disabled = false;
+    }
+});
+
 async function renderOpenCommunityRequests() {
     const container = document.getElementById('dashOpenRequestsList');
     const badge = document.getElementById('openReqBadge');
@@ -900,6 +952,7 @@ async function refreshAll() {
     renderProfilePanel();
     await Promise.all([
         renderIncomingDirectRequests(),
+        renderFulfillerAssignments(),
         renderVouchers(),
         renderMyRequests(),
         renderOpenCommunityRequests(),
@@ -977,6 +1030,7 @@ document.getElementById('enableOsNotifBtn')?.addEventListener('click', async () 
                 bb.sendBrowserNotification('🙋 Donor Offer Received', `${payload.new.donor_name} offered to donate.`, 'dashboard.html');
             }
             renderMyRequests();
+            renderFulfillerAssignments();
             renderOpenCommunityRequests();
             bb.refreshNotificationBadge();
         },
@@ -989,6 +1043,7 @@ document.getElementById('enableOsNotifBtn')?.addEventListener('click', async () 
                 bb.sendBrowserNotification(`🩸 Request ${String(payload.new.status).toUpperCase()}`, `Your ${payload.new.blood_group} request is now ${payload.new.status}.`, 'dashboard.html');
             }
             renderIncomingDirectRequests();
+            renderFulfillerAssignments();
             renderMyRequests();
             renderStaffQueue();
             bb.refreshNotificationBadge();
