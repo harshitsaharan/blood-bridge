@@ -200,6 +200,7 @@ async function renderVouchers() {
             <div class="queue-actions">
                 <button type="button" class="copy-btn" data-dash-qr="${idx}" data-token="${bb.escapeHtml(v.qrToken || v.code)}">QR Pass</button>
                 <button type="button" class="copy-btn" data-dash-save="${idx}" title="Save Card PNG">⬇️</button>
+                <button type="button" class="copy-btn" data-dash-cert="${idx}" title="Download Donor Certificate">🎓 Cert</button>
                 <button type="button" class="reset-btn" data-dash-copy="${bb.escapeHtml(v.code)}">Copy</button>
             </div>
         </div>
@@ -231,6 +232,21 @@ document.getElementById('dashVouchersList')?.addEventListener('click', (e) => {
                 qrTokenOrCode: v.qrToken || v.code
             });
             showToast('⬇️ Saved Blood Assurance Pass PNG!', 'success', 2500);
+        }
+        return;
+    }
+    const certBtn = e.target.closest('[data-dash-cert]');
+    if (certBtn) {
+        const v = lastLoadedVouchers[Number(certBtn.dataset.dashCert)];
+        if (v) {
+            bb.downloadCertificatePng({
+                code: v.code,
+                donorName: v.donorName,
+                bloodGroup: v.bloodGroup,
+                city: v.city,
+                issuedDate: v.date
+            });
+            showToast('🎓 Downloaded Lifesaver Appreciation Certificate!', 'success', 2800);
         }
         return;
     }

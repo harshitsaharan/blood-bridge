@@ -1079,6 +1079,84 @@
         });
     }
 
+    function downloadCertificatePng({ code, donorName, bloodGroup, city = '', issuedDate = '' }) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1100;
+        canvas.height = 760;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return false;
+
+        // Parchment cream canvas
+        ctx.fillStyle = '#fffdf8';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Outer crimson border & inner gold border
+        ctx.strokeStyle = '#c92a37';
+        ctx.lineWidth = 14;
+        ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
+        ctx.strokeStyle = '#d4af37';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(42, 42, canvas.width - 84, canvas.height - 84);
+
+        // Top emblem banner
+        ctx.fillStyle = '#c92a37';
+        ctx.font = 'bold 20px Inter, Segoe UI, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('BLOOD BRIDGE  •  VOLUNTARY LIFESAVER NETWORK', canvas.width / 2, 118);
+
+        ctx.fillStyle = '#1a1a2e';
+        ctx.font = 'bold 46px Georgia, serif';
+        ctx.fillText('Certificate of Appreciation', canvas.width / 2, 182);
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = '600 20px Inter, Segoe UI, Arial, sans-serif';
+        ctx.fillText('THIS HONOR IS PROUDLY PRESENTED TO', canvas.width / 2, 248);
+
+        // Recipient name + underline
+        ctx.fillStyle = '#c92a37';
+        ctx.font = 'bold 44px Georgia, serif';
+        ctx.fillText(String(donorName || 'Lifesaver Donor').slice(0, 32), canvas.width / 2, 324);
+        ctx.strokeStyle = '#d4af37';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(240, 344);
+        ctx.lineTo(860, 344);
+        ctx.stroke();
+
+        ctx.fillStyle = '#334155';
+        ctx.font = '500 22px Inter, Segoe UI, Arial, sans-serif';
+        ctx.fillText('In gratitude for your selfless blood donation and commitment to saving lives.', canvas.width / 2, 404);
+        ctx.fillText(`Blood Group: ${bloodGroup || 'Verified'}   •   City: ${city || 'India'}`, canvas.width / 2, 446);
+
+        // Verification badge pill
+        ctx.fillStyle = '#fff0f1';
+        ctx.fillRect(310, 490, 480, 66);
+        ctx.strokeStyle = '#e63946';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(310, 490, 480, 66);
+        ctx.fillStyle = '#c92a37';
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText(`PASS ID: ${String(code || 'VERIFIED')}`, canvas.width / 2, 530);
+
+        // Footer signatures
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#475569';
+        ctx.font = '600 16px Inter, Segoe UI, Arial, sans-serif';
+        ctx.fillText(`Issued Date: ${issuedDate || new Date().toLocaleDateString('en-IN')}`, 96, 650);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#1a1a2e';
+        ctx.font = 'bold 18px Georgia, serif';
+        ctx.fillText('Blood Bridge Medical Verification', 1004, 650);
+
+        const link = document.createElement('a');
+        const safeFile = String(code || 'donor').replace(/[^A-Za-z0-9_-]/g, '');
+        link.download = `BloodBridge-Certificate-${safeFile}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        return true;
+    }
+
     // --------------------------------------------------------
     // 9. SAFE SERVICE WORKER REGISTRATION (GitHub Pages / Subpath)
     // --------------------------------------------------------
@@ -1313,6 +1391,7 @@
         renderQrCode,
         buildQrVerifyUrl,
         downloadPassCardPng,
+        downloadCertificatePng,
         requestBrowserNotificationPermission,
         sendBrowserNotification,
         fetchNotificationsFeed,

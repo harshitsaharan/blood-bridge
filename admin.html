@@ -71,7 +71,12 @@
             <section class="dash-card span-12">
                 <div class="dash-card-header">
                     <h2>📊 Platform Overview</h2>
-                    <button type="button" class="reset-btn" id="adminClearSampleBtn">🗑️ Clear Unclaimed Sample Stock</button>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="copy-btn" id="exportUsersCsvBtn">📥 Users CSV</button>
+                        <button type="button" class="copy-btn" id="exportInvCsvBtn">📥 Stock CSV</button>
+                        <button type="button" class="copy-btn" id="exportReqCsvBtn">📥 Requests CSV</button>
+                        <button type="button" class="reset-btn" id="adminClearSampleBtn">🗑️ Clear Unclaimed Sample Stock</button>
+                    </div>
                 </div>
                 <div class="wallet-summary" id="adminSummaryBar" style="margin-bottom:0;"></div>
             </section>
@@ -133,6 +138,7 @@
                     </div>
                     <button type="submit" class="primary-btn full-width" id="admAddStockBtn">+ Add Live Stock</button>
                 </form>
+                <input type="text" id="adminInvSearch" placeholder="Filter stock by name, blood group, or city…" style="width:100%; padding:10px 12px; border:1.5px solid var(--border-color); border-radius:8px; margin-bottom:12px; font-size:13px;">
                 <div id="adminInventoryList" class="queue-list" style="max-height:320px; overflow-y:auto;"></div>
             </section>
 

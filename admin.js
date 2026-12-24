@@ -205,12 +205,18 @@ function renderInventoryList() {
     const pendingCount = cachedInventory.filter(i => i.verification_status === 'pending').length;
     if (badge) badge.textContent = `${pendingCount} Pending`;
 
-    if (!cachedInventory.length) {
-        listEl.innerHTML = `<p style="color:var(--text-muted); font-size:13px;">Inventory is empty.</p>`;
+    const query = (document.getElementById('adminInvSearch')?.value || '').trim().toLowerCase();
+    const filtered = cachedInventory.filter(i => {
+        if (!query) return true;
+        return `${i.name} ${i.blood_group} ${i.city} ${i.source_type}`.toLowerCase().includes(query);
+    });
+
+    if (!filtered.length) {
+        listEl.innerHTML = `<p style="color:var(--text-muted); font-size:13px;">No matching inventory entries.</p>`;
         return;
     }
 
-    listEl.innerHTML = cachedInventory.map(i => `
+    listEl.innerHTML = filtered.map(i => `
         <div class="queue-item">
             <div>
                 <strong>${bb.escapeHtml(i.blood_group)} • ${bb.escapeHtml(i.name)}</strong>
@@ -345,11 +351,58 @@ async function loadAdminData() {
     renderCampsList();
 }
 
+function exportCsvFile(filename, headers, rows) {
+    const escapeCell = (val) => {
+        let s = String(val ?? '');
+        if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+        return `"${s.replace(/"/g, '""')}"`;
+    };
+    const lines = [
+        headers.map(escapeCell).join(','),
+        ...rows.map(row => row.map(escapeCell).join(','))
+    ];
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 // Event handlers
 document.getElementById('adminRefreshBtn')?.addEventListener('click', loadAdminData);
 document.getElementById('adminUserFilter')?.addEventListener('change', renderUsersList);
 document.getElementById('adminUserSearch')?.addEventListener('input', renderUsersList);
+document.getElementById('adminInvSearch')?.addEventListener('input', renderInventoryList);
 document.getElementById('adminReqFilter')?.addEventListener('change', renderRequestsList);
+
+document.getElementById('exportUsersCsvBtn')?.addEventListener('click', () => {
+    exportCsvFile(
+        'blood-bridge-users.csv',
+        ['Name', 'Email', 'Role', 'Blood Group', 'City', 'Verification', 'Created At'],
+        cachedUsers.map(u => [u.full_name, u.email, u.role, u.blood_group, u.city, u.verification_status, u.created_at])
+    );
+    showToast('📥 Exported Users CSV.', 'success', 2200);
+});
+
+document.getElementById('exportInvCsvBtn')?.addEventListener('click', () => {
+    exportCsvFile(
+        'blood-bridge-inventory.csv',
+        ['Name', 'Source Type', 'Blood Group', 'Units', 'City', 'Verification', 'Sample Seed', 'Last Updated'],
+        cachedInventory.map(i => [i.name, i.source_type, i.blood_group, i.units, i.city, i.verification_status, i.owner_id ? 'No' : 'Yes', i.last_updated])
+    );
+    showToast('📥 Exported Inventory CSV.', 'success', 2200);
+});
+
+document.getElementById('exportReqCsvBtn')?.addEventListener('click', () => {
+    exportCsvFile(
+        'blood-bridge-requests.csv',
+        ['Patient', 'Blood Group', 'Units Needed', 'Hospital', 'Urgency', 'Status', 'Phone', 'Created At'],
+        cachedRequests.map(r => [r.patient_name, r.blood_group, r.units_needed, r.hospital_name, r.urgency, r.status, r.contact_phone, r.created_at])
+    );
+    showToast('📥 Exported Blood Requests CSV.', 'success', 2200);
+});
 
 document.getElementById('adminClearSampleBtn')?.addEventListener('click', async () => {
     try {

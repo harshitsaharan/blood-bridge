@@ -588,6 +588,7 @@ function filterInventory() {
     const city       = document.getElementById("searchLocation").value.trim().toLowerCase();
     const typeFilter = document.getElementById("searchType").value;
     const includeCompat = Boolean(document.getElementById("searchCompatibleTypes")?.checked);
+    const verifiedOnly  = Boolean(document.getElementById("searchVerifiedOnly")?.checked);
     const allowedGroups = (group !== "ALL" && includeCompat)
         ? (COMPATIBLE_DONORS_FOR_RECIPIENT[group] || [group])
         : [group];
@@ -596,7 +597,8 @@ function filterInventory() {
         const matchGroup = group === "ALL" || allowedGroups.includes(item.bloodGroup);
         const matchCity  = city === "" || item.city.toLowerCase().includes(city);
         const matchType  = typeFilter === "ALL" || item.type === typeFilter;
-        return matchGroup && matchCity && matchType;
+        const matchVerified = !verifiedOnly || Boolean(item.ownerId && item.verified);
+        return matchGroup && matchCity && matchType && matchVerified;
     });
 
     // Put exact blood group matches before compatible alternatives
@@ -604,7 +606,7 @@ function filterInventory() {
         filtered.sort((a, b) => (a.bloodGroup === group ? 0 : 1) - (b.bloodGroup === group ? 0 : 1));
     }
 
-    updateFilterChips(group, city, typeFilter, includeCompat);
+    updateFilterChips(group, city, typeFilter, includeCompat, verifiedOnly);
     renderInventory(filtered);
 
     const countEl = document.getElementById("resultCount");
@@ -613,17 +615,19 @@ function filterInventory() {
         const compatLabel = (group !== "ALL" && includeCompat) ? " (+ compatible)" : "";
         const groupLabel  = group !== "ALL" ? ` for <strong>${bb.escapeHtml(group)}${compatLabel}</strong>` : "";
         const typeLabel   = typeFilter !== "ALL" ? ` (${bb.escapeHtml(typeFilter)}s only)` : "";
-        countEl.innerHTML = `Found <strong>${filtered.length}</strong> result${filtered.length !== 1 ? "s" : ""}${groupLabel}${cityLabel}${typeLabel}`;
+        const verLabel    = verifiedOnly ? " • verified only" : "";
+        countEl.innerHTML = `Found <strong>${filtered.length}</strong> result${filtered.length !== 1 ? "s" : ""}${groupLabel}${cityLabel}${typeLabel}${verLabel}`;
     }
 }
 
-function updateFilterChips(group, city, type, includeCompat = false) {
+function updateFilterChips(group, city, type, includeCompat = false, verifiedOnly = false) {
     const container = document.getElementById("filterChips");
     if (!container) return;
     const chips = [];
     if (group !== "ALL") chips.push(`<span class="chip" data-clear="group">🩸 ${bb.escapeHtml(group)}${includeCompat ? " + compatible" : ""} ✕</span>`);
     if (city)            chips.push(`<span class="chip" data-clear="city">📍 ${bb.escapeHtml(city)} ✕</span>`);
     if (type !== "ALL")  chips.push(`<span class="chip" data-clear="type">🏷️ ${bb.escapeHtml(type)} ✕</span>`);
+    if (verifiedOnly)    chips.push(`<span class="chip" data-clear="verified">✅ Verified Only ✕</span>`);
     container.innerHTML = chips.join("");
 }
 
@@ -634,6 +638,10 @@ document.getElementById("filterChips")?.addEventListener("click", (e) => {
     if (which === "group") document.getElementById("searchBloodGroup").value = "ALL";
     if (which === "city")  document.getElementById("searchLocation").value = "";
     if (which === "type")  document.getElementById("searchType").value = "ALL";
+    if (which === "verified") {
+        const verEl = document.getElementById("searchVerifiedOnly");
+        if (verEl) verEl.checked = false;
+    }
     filterInventory();
 });
 
@@ -678,6 +686,7 @@ document.getElementById("searchBloodBtn")?.addEventListener("click", filterInven
 document.getElementById("searchBloodGroup")?.addEventListener("change", filterInventory);
 document.getElementById("searchType")?.addEventListener("change", filterInventory);
 document.getElementById("searchCompatibleTypes")?.addEventListener("change", filterInventory);
+document.getElementById("searchVerifiedOnly")?.addEventListener("change", filterInventory);
 document.getElementById("searchLocation")?.addEventListener("input", debounce(filterInventory, 350));
 
 document.getElementById("resetSearchBtn")?.addEventListener("click", () => {
@@ -686,6 +695,8 @@ document.getElementById("resetSearchBtn")?.addEventListener("click", () => {
     document.getElementById("searchType").value       = "ALL";
     const compatEl = document.getElementById("searchCompatibleTypes");
     if (compatEl) compatEl.checked = false;
+    const verEl = document.getElementById("searchVerifiedOnly");
+    if (verEl) verEl.checked = false;
     document.getElementById("filterChips").innerHTML  = "";
     document.querySelectorAll(".cqs-pill").forEach(p => p.classList.remove("active"));
     document.querySelector(".cqs-pill[data-city='']")?.classList.add("active");
@@ -1746,11 +1757,19 @@ async function renderHomeOpenRequests() {
         return;
     }
 
-    const alerts = await bb.fetchCriticalAlerts(9);
-    if (countBadge) countBadge.textContent = `${alerts.length} Open`;
+    const alerts = await bb.fetchCriticalAlerts(24);
+    const bgFilter = document.getElementById("homeReqBgFilter")?.value || "ALL";
+    const urgFilter = document.getElementById("homeReqUrgFilter")?.value || "ALL";
+    const filteredAlerts = alerts.filter(a => {
+        const matchBg = bgFilter === "ALL" || a.blood_group === bgFilter;
+        const matchUrg = urgFilter === "ALL" || a.urgency === urgFilter;
+        return matchBg && matchUrg;
+    });
 
-    if (!alerts.length) {
-        grid.innerHTML = `<div class="no-results" style="grid-column:1 / -1;"><p>No open blood requests right now. Need blood? Click <strong>Raise Blood Request</strong> above.</p></div>`;
+    if (countBadge) countBadge.textContent = `${filteredAlerts.length} Open`;
+
+    if (!filteredAlerts.length) {
+        grid.innerHTML = `<div class="no-results" style="grid-column:1 / -1;"><p>No matching open blood requests right now. Need blood? Click <strong>Raise Blood Request</strong> above.</p></div>`;
         return;
     }
 
@@ -1763,7 +1782,7 @@ async function renderHomeOpenRequests() {
         (myOffers || []).forEach(o => myOffersByReq.set(o.request_id, o));
     }
 
-    grid.innerHTML = alerts.map(a => {
+    grid.innerHTML = filteredAlerts.map(a => {
         const myOffer = myOffersByReq.get(a.request_id);
         let actionHtml = `<button type="button" class="req-unit-btn" data-home-fulfill="${bb.escapeHtml(a.request_id)}">🙋 Fulfill Request</button>`;
         if (myOffer && myOffer.status !== "withdrawn") {
@@ -1828,6 +1847,31 @@ document.getElementById("homeOpenRequestsGrid")?.addEventListener("click", async
 document.getElementById("homeCreateRequestBtn")?.addEventListener("click", () => {
     setRequestTarget(null);
     openModal("requestModal");
+});
+
+document.getElementById("homeReqBgFilter")?.addEventListener("change", renderHomeOpenRequests);
+document.getElementById("homeReqUrgFilter")?.addEventListener("change", renderHomeOpenRequests);
+
+let deferredPwaPrompt = null;
+const pwaInstallBtn = document.getElementById("pwaInstallBtn");
+window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredPwaPrompt = e;
+    if (pwaInstallBtn) pwaInstallBtn.style.display = "inline-flex";
+});
+pwaInstallBtn?.addEventListener("click", async () => {
+    if (!deferredPwaPrompt) return;
+    deferredPwaPrompt.prompt();
+    const choice = await deferredPwaPrompt.userChoice;
+    deferredPwaPrompt = null;
+    pwaInstallBtn.style.display = "none";
+    if (choice?.outcome === "accepted") {
+        showToast("📲 Blood Bridge installed! Open it anytime from your home screen.", "success", 3500);
+    }
+});
+window.addEventListener("appinstalled", () => {
+    deferredPwaPrompt = null;
+    if (pwaInstallBtn) pwaInstallBtn.style.display = "none";
 });
 
 async function syncFromDatabase() {
