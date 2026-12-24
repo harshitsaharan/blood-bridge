@@ -1111,6 +1111,140 @@
     }
 
     // --------------------------------------------------------
+    // 9B. LIVE NOTIFICATION CENTER & OS BROWSER NOTIFICATIONS
+    // --------------------------------------------------------
+    async function requestBrowserNotificationPermission() {
+        if (!('Notification' in global)) {
+            throw new Error('Browser notifications are not supported on this device.');
+        }
+        const perm = await global.Notification.requestPermission();
+        return perm;
+    }
+
+    function sendBrowserNotification(title, body, targetUrl = './dashboard.html') {
+        if (!('Notification' in global) || global.Notification.permission !== 'granted') return;
+        try {
+            const n = new global.Notification(title, {
+                body,
+                icon: './assets/icons/icon-192.png',
+                tag: 'blood-bridge-alert'
+            });
+            n.onclick = () => {
+                global.focus();
+                if (targetUrl) global.location.href = targetUrl;
+                n.close();
+            };
+        } catch (e) {}
+    }
+
+    async function fetchNotificationsFeed() {
+        const items = [];
+        if (!state.client) return items;
+
+        if (state.user) {
+            // 1. Direct requests sent specifically to this user
+            const { data: directReqs } = await state.client
+                .from('blood_requests')
+                .select('id, patient_name, blood_group, hospital_name, units_needed, urgency, status, contact_phone, created_at')
+                .eq('target_owner_id', state.user.id)
+                .in('status', ['open', 'matched', 'dispatched'])
+                .order('created_at', { ascending: false })
+                .limit(10);
+
+            (directReqs || []).forEach((r) => {
+                items.push({
+                    id: `direct-${r.id}`,
+                    priority: 1,
+                    badge: r.status === 'open' ? 'DIRECT REQUEST' : r.status.toUpperCase(),
+                    badgeClass: 'critical',
+                    title: `📩 ${r.blood_group} (${r.units_needed}u) needed for ${r.patient_name}`,
+                    body: `${r.hospital_name} • 📞 ${r.contact_phone}`,
+                    createdAt: r.created_at,
+                    url: 'dashboard.html'
+                });
+            });
+
+            // 2. Donor offers / fulfillments on this user's own requests
+            const { data: myReqs } = await state.client
+                .from('blood_requests')
+                .select('id, blood_group, hospital_name, status, updated_at')
+                .eq('requester_id', state.user.id)
+                .order('updated_at', { ascending: false })
+                .limit(10);
+
+            const myReqIds = (myReqs || []).map((r) => r.id);
+            if (myReqIds.length > 0) {
+                const { data: offers } = await state.client
+                    .from('blood_request_offers')
+                    .select('id, request_id, donor_name, donor_blood_group, donor_phone, status, created_at')
+                    .in('request_id', myReqIds)
+                    .neq('status', 'withdrawn')
+                    .order('created_at', { ascending: false })
+                    .limit(10);
+
+                (offers || []).forEach((o) => {
+                    items.push({
+                        id: `offer-${o.id}`,
+                        priority: 1,
+                        badge: o.status.toUpperCase(),
+                        badgeClass: o.status === 'completed' ? 'verified' : 'matched',
+                        title: `🙋 ${o.donor_name} (${o.donor_blood_group || 'Donor'}) — ${o.status}`,
+                        body: `Phone: ${o.donor_phone || 'Available in Dashboard'}`,
+                        createdAt: o.created_at,
+                        url: 'dashboard.html'
+                    });
+                });
+            }
+        }
+
+        // 3. Recent open community alerts
+        const alerts = await fetchCriticalAlerts(6);
+        alerts.forEach((a) => {
+            items.push({
+                id: `alert-${a.id}`,
+                priority: 2,
+                badge: String(a.urgency || 'URGENT').toUpperCase(),
+                badgeClass: a.urgency === 'critical' ? 'critical' : 'open',
+                title: `🚨 ${a.blood_group} (${a.units_needed}u) at ${a.hospital_name}`,
+                body: `${a.city || 'India'} • Status: ${a.status}`,
+                createdAt: a.created_at,
+                url: 'dashboard.html'
+            });
+        });
+
+        items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        return items;
+    }
+
+    async function refreshNotificationBadge(badgeId = 'notifCountBadge', listId = 'notifList') {
+        const items = await fetchNotificationsFeed();
+        const badgeEl = document.getElementById(badgeId);
+        const listEl = document.getElementById(listId);
+
+        if (badgeEl) {
+            badgeEl.textContent = items.length;
+            badgeEl.classList.toggle('badge-pulse', items.length > 0);
+        }
+        if (listEl) {
+            if (items.length === 0) {
+                listEl.innerHTML = `<div class="wallet-empty"><div class="wallet-empty-icon">🔔</div><p>No active notifications right now.</p></div>`;
+            } else {
+                listEl.innerHTML = items.map((item) => `
+                    <div class="queue-item">
+                        <div>
+                            <span class="status-pill ${escapeHtml(item.badgeClass)}">${escapeHtml(item.badge)}</span>
+                            <strong style="margin-left:6px; font-size:13px;">${escapeHtml(item.title)}</strong>
+                            <div class="queue-meta">${escapeHtml(item.body)} • ${escapeHtml(formatRelativeTime(item.createdAt))}</div>
+                        </div>
+                        <a href="${escapeHtml(item.url)}" class="copy-btn">View</a>
+                    </div>
+                `).join('');
+            }
+        }
+        return items;
+    }
+
+    // --------------------------------------------------------
     // PUBLIC API
     // --------------------------------------------------------
     global.BloodBridgeService = {
@@ -1171,6 +1305,10 @@
         renderQrCode,
         buildQrVerifyUrl,
         downloadPassCardPng,
+        requestBrowserNotificationPermission,
+        sendBrowserNotification,
+        fetchNotificationsFeed,
+        refreshNotificationBadge,
         registerServiceWorkerSafe
     };
 })(window);

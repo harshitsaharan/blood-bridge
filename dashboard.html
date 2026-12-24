@@ -26,6 +26,9 @@
                 <li><a href="dashboard.html" class="nav-link active">Dashboard</a></li>
             </ul>
             <div class="nav-buttons">
+                <button class="wallet-btn" id="openNotifBtn" title="Live Alerts &amp; Notifications">
+                    🔔 <span class="badge-count" id="notifCountBadge">0</span>
+                </button>
                 <button class="login-btn" id="dashAuthBtn"><span id="dashAuthLabel">Sign In</span></button>
                 <a href="index.html#donate" class="donate-btn">🩸 Log Donation</a>
                 <button class="hamburger" id="hamburgerBtn" aria-label="Toggle Menu" aria-expanded="false">
@@ -303,6 +306,22 @@
             </div>
         </section>
     </main>
+
+    <!-- Live Notifications Modal -->
+    <div class="modal-overlay" id="notifModal" role="dialog" aria-modal="true" aria-labelledby="notifModalTitle">
+        <div class="modal-box wallet-modal-box">
+            <button class="close-modal" id="closeNotifModalBtn" aria-label="Close">✕</button>
+            <div class="modal-header">
+                <span class="modal-tag">🔔 REALTIME ALERTS &amp; UPDATES</span>
+                <h2 id="notifModalTitle">Activity &amp; Blood Requests</h2>
+                <p>Track incoming direct requests, donor offers, and critical alerts.</p>
+            </div>
+            <div style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap;">
+                <button type="button" class="secondary-btn" id="enableOsNotifBtn">🔔 Enable Device Alerts</button>
+            </div>
+            <div id="notifList" class="queue-list" style="max-height:50vh; overflow-y:auto;"></div>
+        </div>
+    </div>
 
     <div id="toastContainer" class="toast-container" aria-live="polite"></div>
     <button class="dark-mode-toggle" id="darkModeToggle" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>

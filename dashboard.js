@@ -898,9 +898,43 @@ async function refreshAll() {
         renderVouchers(),
         renderMyRequests(),
         renderOpenCommunityRequests(),
-        renderStaffQueue()
+        renderStaffQueue(),
+        bb.refreshNotificationBadge()
     ]);
 }
+
+document.getElementById('openNotifBtn')?.addEventListener('click', async () => {
+    await bb.refreshNotificationBadge();
+    const modal = document.getElementById('notifModal');
+    if (modal) {
+        modal.classList.add('active');
+        document.body.style.overflow = 'hidden';
+    }
+});
+
+document.getElementById('closeNotifModalBtn')?.addEventListener('click', () => {
+    const modal = document.getElementById('notifModal');
+    if (modal) {
+        modal.classList.remove('active');
+        document.body.style.overflow = '';
+    }
+});
+
+document.getElementById('notifModal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'notifModal') {
+        e.target.classList.remove('active');
+        document.body.style.overflow = '';
+    }
+});
+
+document.getElementById('enableOsNotifBtn')?.addEventListener('click', async () => {
+    try {
+        const perm = await bb.requestBrowserNotificationPermission();
+        showToast(perm === 'granted' ? '🔔 Device alerts enabled!' : `Permission status: ${perm}`, perm === 'granted' ? 'success' : 'info');
+    } catch (err) {
+        showToast(err.message || 'Notifications unavailable.', 'warning');
+    }
+});
 
 (async function bootstrapDashboard() {
     bb.onAuthChange(() => refreshAll());
@@ -922,22 +956,37 @@ async function refreshAll() {
         onAlert: (payload) => {
             if (payload.eventType === 'INSERT' && payload.new) {
                 showToast(`🚨 ${payload.new.urgency.toUpperCase()}: ${payload.new.blood_group} at ${payload.new.hospital_name}`, 'warning', 6000);
+                bb.sendBrowserNotification(
+                    `🚨 ${payload.new.blood_group} Blood Needed`,
+                    `${payload.new.units_needed} unit(s) at ${payload.new.hospital_name}`,
+                    'dashboard.html'
+                );
             }
             renderOpenCommunityRequests();
             renderStaffQueue();
+            bb.refreshNotificationBadge();
         },
-        onOffer: () => {
+        onOffer: (payload) => {
+            if (payload.eventType === 'INSERT' && payload.new) {
+                showToast(`🙋 ${payload.new.donor_name} offered to donate!`, 'success', 5500);
+                bb.sendBrowserNotification('🙋 Donor Offer Received', `${payload.new.donor_name} offered to donate.`, 'dashboard.html');
+            }
             renderMyRequests();
             renderOpenCommunityRequests();
+            bb.refreshNotificationBadge();
         },
         onRequest: (payload) => {
             const uid = bb.getUser()?.id;
             if (payload.eventType === 'INSERT' && payload.new?.target_owner_id === uid) {
                 showToast(`📩 New direct request for ${payload.new.blood_group} from ${payload.new.patient_name}!`, 'warning', 6000);
+                bb.sendBrowserNotification(`📩 Direct Request: ${payload.new.blood_group}`, `${payload.new.patient_name} at ${payload.new.hospital_name}`, 'dashboard.html');
+            } else if (payload.eventType === 'UPDATE' && payload.new?.requester_id === uid) {
+                bb.sendBrowserNotification(`🩸 Request ${String(payload.new.status).toUpperCase()}`, `Your ${payload.new.blood_group} request is now ${payload.new.status}.`, 'dashboard.html');
             }
             renderIncomingDirectRequests();
             renderMyRequests();
             renderStaffQueue();
+            bb.refreshNotificationBadge();
         },
         onVoucher: () => renderVouchers()
     });

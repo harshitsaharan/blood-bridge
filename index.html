@@ -48,6 +48,9 @@
             </ul>
 
             <div class="nav-buttons">
+                <button class="wallet-btn" id="openNotifBtn" title="Live Alerts &amp; Notifications">
+                    🔔 <span class="badge-count" id="notifCountBadge">0</span>
+                </button>
                 <button class="wallet-btn" id="openWalletBtn" title="View Donor Rewards">
                     🎟️ My Pass <span class="badge-count" id="creditCountBadge">0</span>
                 </button>
@@ -1052,6 +1055,23 @@
             <button type="button" class="primary-btn full-width" id="sosShareWhatsAppBtn" style="margin-bottom:8px;">📲 Share Urgent SOS on WhatsApp</button>
             <button type="button" class="secondary-btn full-width" id="sosNativeShareBtn" style="margin-bottom:10px;">📤 Share / Copy SOS Alert</button>
             <button class="outline-dark-btn full-width" data-close="confirmModal">Done</button>
+        </div>
+    </div>
+
+    <!-- 7. Live Notifications Modal -->
+    <div class="modal-overlay" id="notifModal" role="dialog" aria-modal="true" aria-labelledby="notifModalTitle">
+        <div class="modal-box wallet-modal-box">
+            <button class="close-modal" data-close="notifModal" aria-label="Close">✕</button>
+            <div class="modal-header">
+                <span class="modal-tag">🔔 REALTIME ALERTS &amp; UPDATES</span>
+                <h2 id="notifModalTitle">Activity &amp; Blood Requests</h2>
+                <p>Track incoming direct requests, donor offers, and critical alerts.</p>
+            </div>
+            <div style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap;">
+                <button type="button" class="secondary-btn" id="enableOsNotifBtn">🔔 Enable Device Alerts</button>
+                <a href="dashboard.html" class="primary-btn">Open Dashboard →</a>
+            </div>
+            <div id="notifList" class="queue-list" style="max-height:50vh; overflow-y:auto;"></div>
         </div>
     </div>
 
