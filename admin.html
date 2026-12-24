@@ -97,7 +97,43 @@
                     <h2>🩸 Blood Inventory &amp; Verifications</h2>
                     <span class="status-pill pending" id="adminPendingInvBadge">0 Pending</span>
                 </div>
-                <div id="adminInventoryList" class="queue-list" style="max-height:470px; overflow-y:auto;"></div>
+                <form id="adminAddStockForm" class="modal-form" style="margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid var(--border-color);">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <input type="text" id="admStockName" required placeholder="Hospital / Bank Name *">
+                        </div>
+                        <div class="form-group">
+                            <select id="admStockType" required>
+                                <option value="Hospital">🏥 Hospital</option>
+                                <option value="Blood Bank">🏦 Blood Bank</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <select id="admStockBg" required>
+                                <option value="">Blood Group *</option>
+                                <option value="A+">A+</option><option value="A-">A-</option>
+                                <option value="B+">B+</option><option value="B-">B-</option>
+                                <option value="AB+">AB+</option><option value="AB-">AB-</option>
+                                <option value="O+">O+</option><option value="O-">O-</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <input type="number" id="admStockUnits" min="1" value="5" required placeholder="Units *">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <input type="text" id="admStockCity" required placeholder="City *">
+                        </div>
+                        <div class="form-group">
+                            <input type="tel" id="admStockPhone" required placeholder="Public Helpline *">
+                        </div>
+                    </div>
+                    <button type="submit" class="primary-btn full-width" id="admAddStockBtn">+ Add Live Stock</button>
+                </form>
+                <div id="adminInventoryList" class="queue-list" style="max-height:320px; overflow-y:auto;"></div>
             </section>
 
             <!-- All Blood Requests & Offers -->

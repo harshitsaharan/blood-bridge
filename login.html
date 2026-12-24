@@ -36,6 +36,7 @@
                 <div class="review-card" id="profileSummaryCard"></div>
                 <div id="profileEligibilityBox" class="elig-lock-banner" style="display:none;"></div>
                 <div class="reward-actions" style="margin-top:16px;">
+                    <a href="admin.html" class="primary-btn" id="loginAdminPanelBtn" style="display:none; text-align:center;">🛡️ Open Admin Panel</a>
                     <a href="dashboard.html" class="primary-btn" style="text-align:center;">📊 Open Dashboard</a>
                     <a href="index.html" class="secondary-btn" style="text-align:center;">🏠 Home</a>
                     <button type="button" class="outline-dark-btn" id="signOutBtn">🚪 Sign Out</button>
@@ -48,6 +49,7 @@
                     <button type="button" class="auth-tab active" id="tabLogin">Login</button>
                     <button type="button" class="auth-tab" id="tabRegister">Register</button>
                     <button type="button" class="auth-tab" id="tabPhoneOtp">Phone OTP</button>
+                    <button type="button" class="auth-tab" id="tabAdmin">🛡️ Admin</button>
                 </div>
 
                 <!-- Login Form -->
@@ -151,6 +153,31 @@
                         </div>
                         <button type="button" class="secondary-btn full-width" id="sendOtpBtn">Send OTP Code</button>
                         <button type="submit" class="primary-btn full-width" id="verifyOtpBtn" style="display:none; margin-top:8px;">Verify &amp; Sign In</button>
+                    </form>
+                </div>
+
+                <!-- Restricted Admin Login Form -->
+                <div id="adminLoginWrap" style="display:none;">
+                    <div class="modal-header">
+                        <span class="modal-tag emergency-tag">🛡️ RESTRICTED ADMIN PORTAL</span>
+                        <h1>Admin Sign In</h1>
+                        <p>Only authorized admin account (<strong>harshitsaharan09@gmail.com</strong>) can sign in here.</p>
+                    </div>
+                    <button type="button" class="oauth-btn full-width" id="adminGoogleAuthBtn">
+                        <span>🔵</span> Continue with Admin Google
+                    </button>
+                    <div class="auth-divider"><span>or admin email &amp; password</span></div>
+                    <form id="adminLoginForm" class="modal-form" novalidate>
+                        <div class="form-group">
+                            <label for="adminLoginEmail">Admin Email *</label>
+                            <input type="email" id="adminLoginEmail" required value="harshitsaharan09@gmail.com" autocomplete="email">
+                        </div>
+                        <div class="form-group password-wrap">
+                            <label for="adminLoginPassword">Password *</label>
+                            <input type="password" id="adminLoginPassword" required placeholder="••••••••" autocomplete="current-password">
+                            <button type="button" class="toggle-pw" id="toggleAdminPw">👁</button>
+                        </div>
+                        <button type="submit" class="primary-btn full-width" id="adminLoginSubmitBtn">🛡️ Sign In to Admin Panel</button>
                     </form>
                 </div>
             </div>

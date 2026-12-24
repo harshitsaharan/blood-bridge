@@ -50,7 +50,9 @@ SET search_path = public
 AS $$
     SELECT EXISTS (
         SELECT 1 FROM public.profiles
-        WHERE id = auth.uid() AND role = 'admin'
+        WHERE id = auth.uid()
+          AND role = 'admin'
+          AND lower(COALESCE(email, '')) = 'harshitsaharan09@gmail.com'
     );
 $$;
 
@@ -85,6 +87,11 @@ BEGIN
         NEW.verification_status := OLD.verification_status;
     END IF;
 
+    -- Prevent promoting any email other than harshitsaharan09@gmail.com to admin
+    IF NEW.role = 'admin' AND lower(COALESCE(NEW.email, OLD.email, '')) <> 'harshitsaharan09@gmail.com' THEN
+        RAISE EXCEPTION 'Only harshitsaharan09@gmail.com may hold the admin role';
+    END IF;
+
     RETURN NEW;
 END;
 $$;
@@ -108,8 +115,12 @@ DECLARE
     v_bg       text;
 BEGIN
     v_req_role := lower(COALESCE(NEW.raw_user_meta_data->>'role', 'donor'));
-    -- Self-registration only permits donor or hospital; admin must be promoted server-side
-    v_role := CASE WHEN v_req_role IN ('donor', 'hospital') THEN v_req_role ELSE 'donor' END;
+    IF lower(COALESCE(NEW.email, '')) = 'harshitsaharan09@gmail.com' THEN
+        v_role := 'admin';
+    ELSE
+        -- Self-registration only permits donor or hospital
+        v_role := CASE WHEN v_req_role IN ('donor', 'hospital') THEN v_req_role ELSE 'donor' END;
+    END IF;
 
     v_bg := upper(NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'blood_group', '')), ''));
     IF v_bg NOT IN ('A+','A-','B+','B-','AB+','AB-','O+','O-') THEN
@@ -135,11 +146,14 @@ BEGIN
         v_bg,
         COALESCE(NEW.raw_user_meta_data->>'city', ''),
         COALESCE(NEW.phone, NEW.raw_user_meta_data->>'phone'),
-        CASE WHEN v_role = 'donor' THEN false ELSE false END,
-        'pending'
+        CASE WHEN v_role = 'admin' THEN true ELSE false END,
+        CASE WHEN v_role = 'admin' THEN 'verified' ELSE 'pending' END
     )
     ON CONFLICT (id) DO UPDATE SET
         email = COALESCE(EXCLUDED.email, public.profiles.email),
+        role = CASE WHEN lower(COALESCE(EXCLUDED.email, '')) = 'harshitsaharan09@gmail.com' THEN 'admin' ELSE public.profiles.role END,
+        verified = CASE WHEN lower(COALESCE(EXCLUDED.email, '')) = 'harshitsaharan09@gmail.com' THEN true ELSE public.profiles.verified END,
+        verification_status = CASE WHEN lower(COALESCE(EXCLUDED.email, '')) = 'harshitsaharan09@gmail.com' THEN 'verified' ELSE public.profiles.verification_status END,
         full_name = CASE WHEN public.profiles.full_name = '' THEN EXCLUDED.full_name ELSE public.profiles.full_name END;
 
     RETURN NEW;

@@ -7,7 +7,18 @@
 const bb = window.BloodBridgeService;
 bb.registerServiceWorkerSafe();
 
+const ADMIN_EMAIL = 'harshitsaharan09@gmail.com';
 const ALLOWED_REDIRECTS = new Set(['index.html', 'dashboard.html', 'camps.html', 'admin.html']);
+
+function isAuthorizedAdminSession() {
+    const user = bb.getUser();
+    const profile = bb.getProfile();
+    return Boolean(
+        user &&
+        String(user.email || '').toLowerCase() === ADMIN_EMAIL &&
+        profile?.role === 'admin'
+    );
+}
 
 function getSafeRedirectTarget() {
     const params = new URLSearchParams(window.location.search);
@@ -81,14 +92,19 @@ function switchAuthTab(tab) {
     document.getElementById('loginFormWrap').style.display = tab === 'login' ? 'block' : 'none';
     document.getElementById('registerFormWrap').style.display = tab === 'register' ? 'block' : 'none';
     document.getElementById('phoneOtpWrap').style.display = tab === 'otp' ? 'block' : 'none';
+    const adminWrap = document.getElementById('adminLoginWrap');
+    if (adminWrap) adminWrap.style.display = tab === 'admin' ? 'block' : 'none';
+
     document.getElementById('tabLogin')?.classList.toggle('active', tab === 'login');
     document.getElementById('tabRegister')?.classList.toggle('active', tab === 'register');
     document.getElementById('tabPhoneOtp')?.classList.toggle('active', tab === 'otp');
+    document.getElementById('tabAdmin')?.classList.toggle('active', tab === 'admin');
 }
 
 document.getElementById('tabLogin')?.addEventListener('click', () => switchAuthTab('login'));
 document.getElementById('tabRegister')?.addEventListener('click', () => switchAuthTab('register'));
 document.getElementById('tabPhoneOtp')?.addEventListener('click', () => switchAuthTab('otp'));
+document.getElementById('tabAdmin')?.addEventListener('click', () => switchAuthTab('admin'));
 
 document.getElementById('toggleLoginPw')?.addEventListener('click', () => {
     const pw = document.getElementById('loginPassword');
@@ -96,6 +112,10 @@ document.getElementById('toggleLoginPw')?.addEventListener('click', () => {
 });
 document.getElementById('toggleRegPw')?.addEventListener('click', () => {
     const pw = document.getElementById('regPassword');
+    if (pw) pw.type = pw.type === 'password' ? 'text' : 'password';
+});
+document.getElementById('toggleAdminPw')?.addEventListener('click', () => {
+    const pw = document.getElementById('adminLoginPassword');
     if (pw) pw.type = pw.type === 'password' ? 'text' : 'password';
 });
 
@@ -158,6 +178,9 @@ function renderAuthView() {
         eligBox.innerHTML = elig.locked
             ? `⏳ <strong>56-Day Lock:</strong> ${elig.daysRemaining} day(s) until next eligible donation.`
             : `✅ <strong>Eligible to Donate:</strong> You can donate blood today.`;
+
+        const adminBtn = document.getElementById('loginAdminPanelBtn');
+        if (adminBtn) adminBtn.style.display = isAuthorizedAdminSession() ? 'block' : 'none';
     } else {
         signedInWrap.style.display = 'none';
         formsWrap.style.display = 'block';
@@ -282,13 +305,75 @@ document.getElementById('guestBrowseBtn')?.addEventListener('click', () => {
     playLoginAnimationAndRedirect('index.html', 'Opening Blood Bridge in Guest Mode…');
 });
 
+document.getElementById('adminGoogleAuthBtn')?.addEventListener('click', async () => {
+    sessionStorage.setItem('bb_admin_login_attempt', '1');
+    try {
+        await bb.signInWithGoogle();
+    } catch (err) {
+        sessionStorage.removeItem('bb_admin_login_attempt');
+        showToast(err.message || 'Google OAuth failed.', 'error', 4500);
+    }
+});
+
+document.getElementById('adminLoginForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('adminLoginEmail').value.trim().toLowerCase();
+    const pw = document.getElementById('adminLoginPassword').value;
+    const btn = document.getElementById('adminLoginSubmitBtn');
+
+    if (email !== ADMIN_EMAIL) {
+        showToast(`❌ Restricted: only ${ADMIN_EMAIL} can sign in as Admin.`, 'error', 5000);
+        return;
+    }
+    if (!pw) {
+        showToast('Enter admin password.', 'warning');
+        return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = '⏳ Verifying Admin…';
+    try {
+        await bb.signInWithPassword(email, pw);
+        if (!isAuthorizedAdminSession()) {
+            await bb.signOut();
+            showToast('Admin role not yet granted in Supabase profiles for this account.', 'error', 5000);
+            btn.disabled = false;
+            btn.textContent = '🛡️ Sign In to Admin Panel';
+            return;
+        }
+        playLoginAnimationAndRedirect('admin.html', 'Admin verified! Opening Blood Bridge Control Panel…');
+    } catch (err) {
+        showToast(err.message || 'Admin login failed.', 'error', 4500);
+        btn.disabled = false;
+        btn.textContent = '🛡️ Sign In to Admin Panel';
+    }
+});
+
 (async function bootstrapLogin() {
     const hadOAuthCallback = window.location.hash.includes('access_token=') || window.location.search.includes('code=');
+    const wasAdminAttempt = sessionStorage.getItem('bb_admin_login_attempt') === '1';
+    sessionStorage.removeItem('bb_admin_login_attempt');
+
     if (window.location.hash === '#register') switchAuthTab('register');
+    if (window.location.hash === '#admin' || getSafeRedirectTarget() === 'admin.html') switchAuthTab('admin');
+
     bb.onAuthChange(() => renderAuthView());
     await bb.init();
     renderAuthView();
+
     if (hadOAuthCallback && bb.isAuthenticated()) {
-        playLoginAnimationAndRedirect(getSafeRedirectTarget(), 'Signed in! Connecting blood donors with people in need…');
+        if (wasAdminAttempt || getSafeRedirectTarget() === 'admin.html') {
+            if (!isAuthorizedAdminSession()) {
+                await bb.signOut();
+                renderAuthView();
+                switchAuthTab('admin');
+                showToast(`❌ Access denied: only ${ADMIN_EMAIL} can log in as Admin.`, 'error', 5500);
+                return;
+            }
+            playLoginAnimationAndRedirect('admin.html', 'Admin verified! Opening Blood Bridge Control Panel…');
+            return;
+        }
+        const nextTarget = isAuthorizedAdminSession() ? 'admin.html' : getSafeRedirectTarget();
+        playLoginAnimationAndRedirect(nextTarget, 'Signed in! Connecting blood donors with people in need…');
     }
 })();

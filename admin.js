@@ -59,6 +59,8 @@ let cachedVouchers = [];
 let cachedCamps = [];
 let cachedRsvpCounts = new Map();
 
+const ADMIN_EMAIL = 'harshitsaharan09@gmail.com';
+
 function updateAccessGate() {
     const user = bb.getUser();
     const profile = bb.getProfile();
@@ -77,31 +79,38 @@ function updateAccessGate() {
     if (!user) {
         if (gateCard) gateCard.style.display = 'block';
         if (workspace) workspace.style.display = 'none';
-        if (gateTitle) gateTitle.textContent = '🔐 Sign In Required';
+        if (gateTitle) gateTitle.textContent = '🔐 Admin Sign In Required';
         if (gateBadge) { gateBadge.textContent = 'SIGNED OUT'; gateBadge.className = 'status-pill pending'; }
-        if (gateDesc) gateDesc.textContent = 'Please sign in with an Admin account to access platform management tools.';
+        if (gateDesc) gateDesc.textContent = `Restricted to authorized admin account (${ADMIN_EMAIL}).`;
         if (promoteHelp) promoteHelp.style.display = 'none';
         if (gateActions) {
-            gateActions.innerHTML = `<a href="login.html?redirect=admin.html" class="primary-btn">Sign In as Admin</a>`;
+            gateActions.innerHTML = `<a href="login.html?redirect=admin.html#admin" class="primary-btn">🛡️ Sign In as Admin</a>`;
         }
         return false;
     }
 
-    if (profile?.role !== 'admin') {
+    const isAllowedAdmin = String(user.email || '').toLowerCase() === ADMIN_EMAIL && profile?.role === 'admin';
+    if (!isAllowedAdmin) {
         if (gateCard) gateCard.style.display = 'block';
         if (workspace) workspace.style.display = 'none';
-        if (gateTitle) gateTitle.textContent = '🚫 Admin Role Required';
+        if (gateTitle) gateTitle.textContent = '🚫 Authorized Admin Only';
         if (gateBadge) {
             gateBadge.textContent = (profile?.role || 'donor').toUpperCase();
             gateBadge.className = 'status-pill rejected';
         }
-        if (gateDesc) {
-            gateDesc.textContent = `Signed in as ${user.email || user.id} (role: ${profile?.role || 'donor'}). For security, admin privileges must be granted once in the Supabase SQL Editor:`;
-        }
-        if (promoteHelp && promoteSql) {
-            promoteHelp.style.display = 'block';
-            const safeEmail = String(user.email || 'your-email@example.com').replace(/'/g, "''");
-            promoteSql.textContent = `UPDATE public.profiles\nSET role = 'admin', verified = true, verification_status = 'verified'\nWHERE email = '${safeEmail}';`;
+        if (String(user.email || '').toLowerCase() !== ADMIN_EMAIL) {
+            if (gateDesc) {
+                gateDesc.textContent = `Signed in as ${user.email || user.id}. Only ${ADMIN_EMAIL} is authorized to access the Admin Panel.`;
+            }
+            if (promoteHelp) promoteHelp.style.display = 'none';
+        } else {
+            if (gateDesc) {
+                gateDesc.textContent = `Signed in as ${ADMIN_EMAIL}, but the profile role is currently "${profile?.role || 'donor'}". Run this once in Supabase SQL Editor:`;
+            }
+            if (promoteHelp && promoteSql) {
+                promoteHelp.style.display = 'block';
+                promoteSql.textContent = `UPDATE public.profiles\nSET role = 'admin', verified = true, verification_status = 'verified'\nWHERE lower(email) = '${ADMIN_EMAIL}';`;
+            }
         }
         if (gateActions) {
             gateActions.innerHTML = `<a href="dashboard.html" class="secondary-btn">Go to User Dashboard</a>`;
@@ -172,7 +181,7 @@ function renderUsersList() {
                     <select data-user-role="${bb.escapeHtml(u.id)}" style="padding:4px 8px; border-radius:6px; border:1px solid var(--border-color); font-size:12px;">
                         <option value="donor" ${u.role === 'donor' ? 'selected' : ''}>donor</option>
                         <option value="hospital" ${u.role === 'hospital' ? 'selected' : ''}>hospital</option>
-                        <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>
+                        ${String(u.email || '').toLowerCase() === ADMIN_EMAIL ? `<option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>` : ''}
                     </select>
                 </div>
             </div>
@@ -465,6 +474,29 @@ document.getElementById('adminVouchersList')?.addEventListener('click', async (e
         await loadAdminData();
     } catch (err) {
         showToast(err.message || 'Redemption failed.', 'error');
+        btn.disabled = false;
+    }
+});
+
+document.getElementById('adminAddStockForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('admAddStockBtn');
+    btn.disabled = true;
+    try {
+        await bb.publishHospitalStock({
+            name: document.getElementById('admStockName').value,
+            sourceType: document.getElementById('admStockType').value,
+            bloodGroup: document.getElementById('admStockBg').value,
+            units: document.getElementById('admStockUnits').value,
+            city: document.getElementById('admStockCity').value,
+            contactPublic: document.getElementById('admStockPhone').value
+        });
+        e.target.reset();
+        showToast('✅ Live stock published!', 'success');
+        await loadAdminData();
+    } catch (err) {
+        showToast(err.message || 'Could not add stock.', 'error');
+    } finally {
         btn.disabled = false;
     }
 });

@@ -1673,7 +1673,8 @@ function updateAuthUI() {
         }
         const adminLink = document.getElementById("homeAdminLink");
         if (adminLink) {
-            adminLink.style.display = profile?.role === "admin" ? "inline-flex" : "none";
+            const isMainAdmin = profile?.role === "admin" && String(user.email || "").toLowerCase() === "harshitsaharan09@gmail.com";
+            adminLink.style.display = isMainAdmin ? "inline-flex" : "none";
         }
     } else {
         if (loginBtnText) loginBtnText.textContent = "Login";
