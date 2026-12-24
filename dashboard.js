@@ -77,6 +77,11 @@ function renderProfilePanel() {
         }
     }
 
+    const dashAdminBtn = document.getElementById('dashAdminBtn');
+    if (dashAdminBtn) {
+        dashAdminBtn.style.display = profile?.role === 'admin' ? 'inline-flex' : 'none';
+    }
+
     if (profile) {
         document.getElementById('profName').value = profile.full_name || '';
         document.getElementById('profBloodGroup').value = profile.blood_group || '';

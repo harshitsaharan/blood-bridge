@@ -7,7 +7,7 @@
 const bb = window.BloodBridgeService;
 bb.registerServiceWorkerSafe();
 
-const ALLOWED_REDIRECTS = new Set(['index.html', 'dashboard.html', 'camps.html']);
+const ALLOWED_REDIRECTS = new Set(['index.html', 'dashboard.html', 'camps.html', 'admin.html']);
 
 function getSafeRedirectTarget() {
     const params = new URLSearchParams(window.location.search);

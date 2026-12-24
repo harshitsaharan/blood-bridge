@@ -1669,6 +1669,10 @@ function updateAuthUI() {
                 ? `⏳ <strong>56-Day Lock:</strong> ${elig.daysRemaining} day(s) until next eligible donation.`
                 : `✅ <strong>Eligible to Donate:</strong> You can donate blood today.`;
         }
+        const adminLink = document.getElementById("homeAdminLink");
+        if (adminLink) {
+            adminLink.style.display = profile?.role === "admin" ? "inline-flex" : "none";
+        }
     } else {
         if (loginBtnText) loginBtnText.textContent = "Login";
         if (signedInWrap) signedInWrap.style.display = "none";

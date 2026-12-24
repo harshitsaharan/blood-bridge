@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#e63946">
+    <title>Blood Bridge | Admin Control Panel</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+    <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header id="mainHeader" class="scrolled">
+        <nav class="navbar">
+            <a href="index.html" class="logo">
+                <span class="logo-drop">🩸</span> Blood<span>Bridge</span>
+            </a>
+            <ul class="nav-links" id="navLinks">
+                <li><a href="index.html#home" class="nav-link">Home</a></li>
+                <li><a href="index.html#availability" class="nav-link">Find Blood</a></li>
+                <li><a href="camps.html" class="nav-link">Camps Map</a></li>
+                <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
+                <li><a href="admin.html" class="nav-link active">Admin</a></li>
+            </ul>
+            <div class="nav-buttons">
+                <button class="login-btn" id="adminAuthBtn"><span id="adminAuthLabel">Sign In</span></button>
+                <a href="dashboard.html" class="secondary-btn">Dashboard</a>
+                <button class="hamburger" id="hamburgerBtn" aria-label="Toggle Menu" aria-expanded="false">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <section class="page-hero-strip">
+        <div class="page-hero-inner">
+            <div>
+                <h1>🛡️ Blood Bridge Admin Panel</h1>
+                <p>Manage user roles, hospital approvals, live blood inventory, all requests, vouchers, and donation camps.</p>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="button" class="reset-btn" id="adminRefreshBtn">↻ Refresh All</button>
+                <a href="index.html" class="secondary-btn">← Public Site</a>
+            </div>
+        </div>
+    </section>
+
+    <main class="dash-container">
+        <!-- Access Gate Banner (Signed out or Non-Admin) -->
+        <section class="dash-card span-12" id="adminGateCard">
+            <div class="dash-card-header">
+                <h2 id="adminGateTitle">🔐 Checking Admin Access…</h2>
+                <span class="status-pill pending" id="adminRoleBadge">VERIFYING</span>
+            </div>
+            <p id="adminGateDesc" style="color:var(--text-muted); font-size:14px; line-height:1.6;">
+                Verifying your Supabase session and `profiles.role`…
+            </p>
+            <div id="adminPromoteHelp" style="display:none; margin-top:14px;">
+                <pre id="adminPromoteSql" style="background:var(--dark); color:#f8fafc; padding:14px; border-radius:10px; font-size:12px; overflow-x:auto;"></pre>
+            </div>
+            <div id="adminGateActions" style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;"></div>
+        </section>
+
+        <!-- Admin Content (Visible ONLY when verified role === 'admin') -->
+        <div id="adminWorkspace" class="span-12" style="display:none; grid-template-columns:repeat(12, 1fr); gap:24px;">
+            <!-- Overview Metrics -->
+            <section class="dash-card span-12">
+                <div class="dash-card-header">
+                    <h2>📊 Platform Overview</h2>
+                    <button type="button" class="reset-btn" id="adminClearSampleBtn">🗑️ Clear Unclaimed Sample Stock</button>
+                </div>
+                <div class="wallet-summary" id="adminSummaryBar" style="margin-bottom:0;"></div>
+            </section>
+
+            <!-- User & Role Management -->
+            <section class="dash-card span-6">
+                <div class="dash-card-header">
+                    <h2>👥 Users &amp; Hospital Approvals</h2>
+                    <select id="adminUserFilter" style="padding:6px 10px; border-radius:8px; border:1.5px solid var(--border-color); font-size:12px;">
+                        <option value="ALL">All Roles</option>
+                        <option value="hospital">Hospitals</option>
+                        <option value="donor">Donors</option>
+                        <option value="admin">Admins</option>
+                    </select>
+                </div>
+                <input type="text" id="adminUserSearch" placeholder="Search name, email, or city…" style="width:100%; padding:10px 12px; border:1.5px solid var(--border-color); border-radius:8px; margin-bottom:12px; font-size:13px;">
+                <div id="adminUsersList" class="queue-list" style="max-height:420px; overflow-y:auto;"></div>
+            </section>
+
+            <!-- Inventory & Verification Queue -->
+            <section class="dash-card span-6">
+                <div class="dash-card-header">
+                    <h2>🩸 Blood Inventory &amp; Verifications</h2>
+                    <span class="status-pill pending" id="adminPendingInvBadge">0 Pending</span>
+                </div>
+                <div id="adminInventoryList" class="queue-list" style="max-height:470px; overflow-y:auto;"></div>
+            </section>
+
+            <!-- All Blood Requests & Offers -->
+            <section class="dash-card span-12">
+                <div class="dash-card-header">
+                    <h2>🚨 All Blood Requests &amp; Donor Offers</h2>
+                    <select id="adminReqFilter" style="padding:6px 10px; border-radius:8px; border:1.5px solid var(--border-color); font-size:12px;">
+                        <option value="ALL">All Statuses</option>
+                        <option value="open">Open</option>
+                        <option value="matched">Matched</option>
+                        <option value="dispatched">Dispatched</option>
+                        <option value="fulfilled">Fulfilled</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                </div>
+                <div id="adminRequestsList" class="queue-list" style="max-height:460px; overflow-y:auto;"></div>
+            </section>
+
+            <!-- Vouchers Audit & Atomic Redeem -->
+            <section class="dash-card span-6">
+                <div class="dash-card-header">
+                    <h2>🎟️ Issued Vouchers Audit</h2>
+                    <span class="status-pill active" id="adminVoucherCount">0 Total</span>
+                </div>
+                <div id="adminVouchersList" class="queue-list" style="max-height:380px; overflow-y:auto;"></div>
+            </section>
+
+            <!-- Donation Camps Manager -->
+            <section class="dash-card span-6">
+                <div class="dash-card-header">
+                    <h2>🏕️ Donation Camps Manager</h2>
+                    <a href="camps.html" class="reset-btn">View Map ↗</a>
+                </div>
+                <form id="adminCampForm" class="modal-form" style="margin-bottom:14px;">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="admCampTitle">Camp Title *</label>
+                            <input type="text" id="admCampTitle" required placeholder="Mega Blood Drive">
+                        </div>
+                        <div class="form-group">
+                            <label for="admCampOrg">Organizer *</label>
+                            <input type="text" id="admCampOrg" required placeholder="Red Cross / Hospital">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="admCampCity">City *</label>
+                            <input type="text" id="admCampCity" required placeholder="Delhi">
+                        </div>
+                        <div class="form-group">
+                            <label for="admCampSlots">Total Slots *</label>
+                            <input type="number" id="admCampSlots" min="1" value="100" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="admCampAddr">Address *</label>
+                        <input type="text" id="admCampAddr" required placeholder="Venue landmark &amp; city">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="admCampStart">Starts At *</label>
+                            <input type="datetime-local" id="admCampStart" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="admCampEnd">Ends At *</label>
+                            <input type="datetime-local" id="admCampEnd" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="primary-btn full-width" id="admAddCampBtn">+ Publish Donation Camp</button>
+                </form>
+                <div id="adminCampsList" class="queue-list" style="max-height:240px; overflow-y:auto;"></div>
+            </section>
+        </div>
+    </main>
+
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+    <button class="dark-mode-toggle" id="darkModeToggle" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="supabase-service.js"></script>
+    <script src="admin.js"></script>
+</body>
+</html>
