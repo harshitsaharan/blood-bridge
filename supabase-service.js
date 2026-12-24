@@ -1080,10 +1080,20 @@
         const isLocalhost = ['localhost', '127.0.0.1'].includes(global.location.hostname);
         if (!global.isSecureContext && !isLocalhost) return;
 
+        let refreshing = false;
+        if (navigator.serviceWorker.controller) {
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (refreshing) return;
+                refreshing = true;
+                global.location.reload();
+            });
+        }
+
         global.addEventListener('load', () => {
             navigator.serviceWorker
-                .register('./service-worker.js', { scope: './' })
+                .register('./service-worker.js', { scope: './', updateViaCache: 'none' })
                 .then((reg) => {
+                    reg.update().catch(() => {});
                     reg.addEventListener('updatefound', () => {
                         const newWorker = reg.installing;
                         if (!newWorker) return;
