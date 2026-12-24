@@ -144,10 +144,22 @@
         <!-- My Blood Requests -->
         <section class="dash-card span-6">
             <div class="dash-card-header">
-                <h2>🚨 My Blood Requests</h2>
+                <h2>🚨 My Blood Requests &amp; Donor Offers</h2>
                 <a href="index.html#availability" class="reset-btn">+ New Request</a>
             </div>
             <div id="dashMyRequestsList" class="queue-list"></div>
+        </section>
+
+        <!-- Community Open Blood Requests (Donor Fulfillment Feed) -->
+        <section class="dash-card span-12">
+            <div class="dash-card-header">
+                <h2>🤝 Community Open Requests (Fulfill from Your Device)</h2>
+                <span class="status-pill active" id="openReqBadge">Live Feed</span>
+            </div>
+            <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
+                See open requests raised on other devices and click <strong>🙋 I Can Donate</strong> to share your contact with the requester.
+            </p>
+            <div id="dashOpenRequestsList" class="queue-list"></div>
         </section>
 
         <!-- Pending Hospital Approval Notice -->

@@ -339,21 +339,19 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-    IF NEW.urgency IN ('critical', 'urgent') THEN
-        INSERT INTO public.blood_request_alerts (
-            request_id, blood_group, hospital_name, city, units_needed, urgency, status, created_at
-        )
-        VALUES (
-            NEW.id, NEW.blood_group, NEW.hospital_name, NEW.city, NEW.units_needed, NEW.urgency, NEW.status, NEW.created_at
-        )
-        ON CONFLICT (request_id) DO UPDATE SET
-            blood_group   = EXCLUDED.blood_group,
-            hospital_name = EXCLUDED.hospital_name,
-            city          = EXCLUDED.city,
-            units_needed  = EXCLUDED.units_needed,
-            urgency       = EXCLUDED.urgency,
-            status        = EXCLUDED.status;
-    END IF;
+    INSERT INTO public.blood_request_alerts (
+        request_id, blood_group, hospital_name, city, units_needed, urgency, status, created_at
+    )
+    VALUES (
+        NEW.id, NEW.blood_group, NEW.hospital_name, NEW.city, NEW.units_needed, NEW.urgency, NEW.status, NEW.created_at
+    )
+    ON CONFLICT (request_id) DO UPDATE SET
+        blood_group   = EXCLUDED.blood_group,
+        hospital_name = EXCLUDED.hospital_name,
+        city          = EXCLUDED.city,
+        units_needed  = EXCLUDED.units_needed,
+        urgency       = EXCLUDED.urgency,
+        status        = EXCLUDED.status;
     RETURN NEW;
 END;
 $$;
@@ -1064,6 +1062,175 @@ GRANT EXECUTE ON FUNCTION public.get_public_stats() TO anon, authenticated;
 
 
 -- ------------------------------------------------------------
+-- 6D. DONOR REQUEST FULFILLMENT OFFERS
+-- Allows any signed-in donor to offer to fulfill an open request;
+-- donor phone is shared ONLY with that request's requester & staff.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.blood_request_offers (
+    id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    request_id        uuid NOT NULL REFERENCES public.blood_requests(id) ON DELETE CASCADE,
+    donor_id          uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    donor_name        text NOT NULL,
+    donor_blood_group text,
+    donor_city        text NOT NULL DEFAULT '',
+    donor_phone       text NOT NULL DEFAULT '',
+    note              text NOT NULL DEFAULT '',
+    status            text NOT NULL DEFAULT 'offered'
+                      CHECK (status IN ('offered', 'accepted', 'completed', 'withdrawn')),
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (request_id, donor_id)
+);
+
+ALTER TABLE public.blood_request_offers ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "offers_select_donor_requester_or_staff" ON public.blood_request_offers;
+CREATE POLICY "offers_select_donor_requester_or_staff"
+    ON public.blood_request_offers FOR SELECT
+    TO authenticated
+    USING (
+        donor_id = auth.uid()
+        OR public.is_verified_hospital_or_admin()
+        OR EXISTS (
+            SELECT 1 FROM public.blood_requests r
+            WHERE r.id = blood_request_offers.request_id
+              AND r.requester_id = auth.uid()
+        )
+    );
+
+REVOKE ALL ON public.blood_request_offers FROM anon;
+GRANT SELECT ON public.blood_request_offers TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.offer_to_fulfill_request(
+    p_request_id uuid,
+    p_phone      text DEFAULT NULL,
+    p_note       text DEFAULT ''
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid        uuid := auth.uid();
+    v_profile    public.profiles%ROWTYPE;
+    v_req        public.blood_requests%ROWTYPE;
+    v_days_since numeric;
+    v_days_left  integer;
+    v_phone      text;
+    v_offer      public.blood_request_offers%ROWTYPE;
+BEGIN
+    IF v_uid IS NULL THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'AUTH_REQUIRED', 'message', 'Sign in to offer to donate.');
+    END IF;
+
+    SELECT * INTO v_req FROM public.blood_requests WHERE id = p_request_id;
+    IF NOT FOUND OR v_req.status NOT IN ('open', 'matched') THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'REQUEST_CLOSED', 'message', 'This request is no longer open.');
+    END IF;
+
+    SELECT * INTO v_profile FROM public.profiles WHERE id = v_uid;
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'PROFILE_MISSING', 'message', 'Complete your profile first.');
+    END IF;
+
+    IF v_profile.last_donation_at IS NOT NULL THEN
+        v_days_since := EXTRACT(EPOCH FROM (now() - v_profile.last_donation_at)) / 86400.0;
+        IF v_days_since < 56 THEN
+            v_days_left := CEIL(56 - v_days_since);
+            RETURN jsonb_build_object('ok', false, 'error', 'ELIGIBILITY_LOCK', 'message', format('56-day lock active. Eligible again in %s day(s).', v_days_left));
+        END IF;
+    END IF;
+
+    v_phone := COALESCE(NULLIF(trim(COALESCE(p_phone, '')), ''), NULLIF(trim(COALESCE(v_profile.phone, '')), ''), '');
+    IF v_phone = '' THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'PHONE_REQUIRED', 'message', 'Add your phone number in Profile so the requester can contact you.');
+    END IF;
+
+    IF COALESCE(v_profile.phone, '') = '' THEN
+        UPDATE public.profiles SET phone = v_phone WHERE id = v_uid;
+    END IF;
+
+    INSERT INTO public.blood_request_offers (
+        request_id, donor_id, donor_name, donor_blood_group, donor_city, donor_phone, note, status
+    )
+    VALUES (
+        p_request_id,
+        v_uid,
+        COALESCE(NULLIF(v_profile.full_name, ''), NULLIF(v_profile.email, ''), 'Verified Donor'),
+        v_profile.blood_group,
+        COALESCE(v_profile.city, ''),
+        v_phone,
+        COALESCE(p_note, ''),
+        'offered'
+    )
+    ON CONFLICT (request_id, donor_id) DO UPDATE SET
+        donor_phone = EXCLUDED.donor_phone,
+        note        = EXCLUDED.note,
+        status      = 'offered'
+    RETURNING * INTO v_offer;
+
+    RETURN jsonb_build_object('ok', true, 'offer', row_to_json(v_offer));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.respond_to_donor_offer(
+    p_offer_id uuid,
+    p_decision text -- 'accepted' | 'completed' | 'withdrawn'
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid      uuid := auth.uid();
+    v_offer    public.blood_request_offers%ROWTYPE;
+    v_req      public.blood_requests%ROWTYPE;
+    v_is_staff boolean := public.is_verified_hospital_or_admin();
+BEGIN
+    IF v_uid IS NULL THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'AUTH_REQUIRED');
+    END IF;
+    IF p_decision NOT IN ('accepted', 'completed', 'withdrawn') THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'INVALID_DECISION');
+    END IF;
+
+    SELECT * INTO v_offer FROM public.blood_request_offers WHERE id = p_offer_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('ok', false, 'error', 'NOT_FOUND');
+    END IF;
+    SELECT * INTO v_req FROM public.blood_requests WHERE id = v_offer.request_id FOR UPDATE;
+
+    IF p_decision = 'withdrawn' THEN
+        IF v_offer.donor_id <> v_uid AND NOT v_is_staff THEN
+            RETURN jsonb_build_object('ok', false, 'error', 'FORBIDDEN');
+        END IF;
+    ELSE
+        IF v_req.requester_id <> v_uid AND NOT v_is_staff THEN
+            RETURN jsonb_build_object('ok', false, 'error', 'FORBIDDEN', 'message', 'Only the requester or staff can accept/complete.');
+        END IF;
+    END IF;
+
+    UPDATE public.blood_request_offers SET status = p_decision WHERE id = p_offer_id RETURNING * INTO v_offer;
+
+    IF p_decision = 'accepted' AND v_req.status = 'open' THEN
+        UPDATE public.blood_requests SET status = 'matched', updated_at = now() WHERE id = v_req.id;
+    ELSIF p_decision = 'completed' THEN
+        UPDATE public.blood_requests SET status = 'fulfilled', updated_at = now() WHERE id = v_req.id;
+    END IF;
+
+    RETURN jsonb_build_object('ok', true, 'offer', row_to_json(v_offer));
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.offer_to_fulfill_request(uuid, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.offer_to_fulfill_request(uuid, text, text) TO authenticated;
+
+REVOKE ALL ON FUNCTION public.respond_to_donor_offer(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.respond_to_donor_offer(uuid, text) TO authenticated;
+
+
+-- ------------------------------------------------------------
 -- 7. REALTIME PUBLICATION
 -- ------------------------------------------------------------
 DO $$
@@ -1087,6 +1254,13 @@ BEGIN
         WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'vouchers'
     ) THEN
         ALTER PUBLICATION supabase_realtime ADD TABLE public.vouchers;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'blood_request_offers'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.blood_request_offers;
     END IF;
 END;
 $$;

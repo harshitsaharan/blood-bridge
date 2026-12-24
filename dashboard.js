@@ -364,23 +364,70 @@ async function renderMyRequests() {
         return;
     }
 
-    container.innerHTML = data.map(r => `
-        <div class="queue-item">
-            <div>
-                <strong>${bb.escapeHtml(r.blood_group)} • ${bb.escapeHtml(r.units_needed)} unit(s) — ${bb.escapeHtml(r.patient_name)}</strong>
-                <span class="status-pill ${bb.escapeHtml(r.status)}" style="margin-left:6px;">${bb.escapeHtml(r.status)}</span>
-                <div class="queue-meta">${bb.escapeHtml(r.hospital_name)} • Urgency: ${bb.escapeHtml(r.urgency)} ${r.voucher_redeemed ? '• 🎟️ Voucher Applied' : ''}</div>
+    const reqIds = data.map(r => r.id);
+    const { data: offerRows } = await client
+        .from('blood_request_offers')
+        .select('*')
+        .in('request_id', reqIds)
+        .order('created_at', { ascending: false });
+
+    const offersByReq = new Map();
+    (offerRows || []).forEach(o => {
+        const list = offersByReq.get(o.request_id) || [];
+        list.push(o);
+        offersByReq.set(o.request_id, list);
+    });
+
+    container.innerHTML = data.map(r => {
+        const offers = offersByReq.get(r.id) || [];
+        const offersHtml = offers.length
+            ? `<div style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--border-color); display:flex; flex-direction:column; gap:8px;">
+                ${offers.map(o => `
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px;">
+                        <span>🙋 <strong>${bb.escapeHtml(o.donor_name)}</strong> (${bb.escapeHtml(o.donor_blood_group || 'Donor')}) • 📞 <strong>${bb.escapeHtml(o.donor_phone)}</strong> <span class="status-pill ${bb.escapeHtml(o.status)}">${bb.escapeHtml(o.status)}</span></span>
+                        <span style="display:flex; gap:6px;">
+                            ${o.status === 'offered' ? `<button type="button" class="copy-btn" data-offer-id="${bb.escapeHtml(o.id)}" data-offer-decision="accepted">✓ Accept</button>` : ''}
+                            ${o.status !== 'completed' && o.status !== 'withdrawn' ? `<button type="button" class="req-unit-btn" data-offer-id="${bb.escapeHtml(o.id)}" data-offer-decision="completed">✅ Fulfilled</button>` : ''}
+                        </span>
+                    </div>
+                `).join('')}
+               </div>`
+            : '';
+
+        return `
+        <div class="queue-item" style="display:block;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+                <div>
+                    <strong>${bb.escapeHtml(r.blood_group)} • ${bb.escapeHtml(r.units_needed)} unit(s) — ${bb.escapeHtml(r.patient_name)}</strong>
+                    <span class="status-pill ${bb.escapeHtml(r.status)}" style="margin-left:6px;">${bb.escapeHtml(r.status)}</span>
+                    <div class="queue-meta">${bb.escapeHtml(r.hospital_name)} • Urgency: ${bb.escapeHtml(r.urgency)} ${r.voucher_redeemed ? '• 🎟️ Voucher Applied' : ''}</div>
+                </div>
+                <div class="queue-actions">
+                    ${r.status === 'open'
+                        ? `<button type="button" class="reset-btn" data-cancel-req="${bb.escapeHtml(r.id)}">Cancel</button>`
+                        : ''}
+                </div>
             </div>
-            <div class="queue-actions">
-                ${r.status === 'open'
-                    ? `<button type="button" class="reset-btn" data-cancel-req="${bb.escapeHtml(r.id)}">Cancel</button>`
-                    : ''}
-            </div>
-        </div>
-    `).join('');
+            ${offersHtml}
+        </div>`;
+    }).join('');
 }
 
 document.getElementById('dashMyRequestsList')?.addEventListener('click', async (e) => {
+    const offerBtn = e.target.closest('[data-offer-id]');
+    if (offerBtn) {
+        offerBtn.disabled = true;
+        try {
+            await bb.respondToDonorOffer(offerBtn.dataset.offerId, offerBtn.dataset.offerDecision);
+            showToast(`Offer marked ${offerBtn.dataset.offerDecision}!`, 'success');
+            await Promise.all([renderMyRequests(), renderOpenCommunityRequests()]);
+        } catch (err) {
+            showToast(err.message || 'Action failed.', 'error');
+            offerBtn.disabled = false;
+        }
+        return;
+    }
+
     const btn = e.target.closest('[data-cancel-req]');
     if (!btn) return;
     const { data, error } = await bb.getClient().rpc('update_request_status', {
@@ -391,7 +438,95 @@ document.getElementById('dashMyRequestsList')?.addEventListener('click', async (
         showToast(error?.message || data?.message || 'Could not cancel request.', 'error');
     } else {
         showToast('Request cancelled.', 'info');
-        await renderMyRequests();
+        await Promise.all([renderMyRequests(), renderOpenCommunityRequests()]);
+    }
+});
+
+async function renderOpenCommunityRequests() {
+    const container = document.getElementById('dashOpenRequestsList');
+    const badge = document.getElementById('openReqBadge');
+    if (!container) return;
+    if (!bb.isConfigured()) {
+        container.innerHTML = `<p style="color:var(--text-muted); font-size:13px;">Connect Supabase to see live community requests.</p>`;
+        return;
+    }
+
+    const alerts = await bb.fetchCriticalAlerts(20);
+    if (badge) badge.textContent = `${alerts.length} Open`;
+
+    if (!alerts.length) {
+        container.innerHTML = `<p style="color:var(--text-muted); font-size:13px;">No open blood requests right now.</p>`;
+        return;
+    }
+
+    const myOffersByReq = new Map();
+    if (bb.isAuthenticated()) {
+        const { data: myOffers } = await bb.getClient()
+            .from('blood_request_offers')
+            .select('id, request_id, status')
+            .eq('donor_id', bb.getUser().id);
+        (myOffers || []).forEach(o => myOffersByReq.set(o.request_id, o));
+    }
+
+    container.innerHTML = alerts.map(a => {
+        const myOffer = myOffersByReq.get(a.request_id);
+        let actionHtml = `<button type="button" class="req-unit-btn" data-fulfill-req="${bb.escapeHtml(a.request_id)}">🙋 I Can Donate</button>`;
+        if (myOffer && myOffer.status !== 'withdrawn') {
+            actionHtml = `<span class="status-pill ${bb.escapeHtml(myOffer.status)}">Offer: ${bb.escapeHtml(myOffer.status)}</span>` +
+                (myOffer.status === 'offered' ? `<button type="button" class="reset-btn" data-withdraw-offer="${bb.escapeHtml(myOffer.id)}">Withdraw</button>` : '');
+        }
+        return `
+            <div class="queue-item">
+                <div>
+                    <strong>🩸 ${bb.escapeHtml(a.blood_group)} • ${bb.escapeHtml(a.units_needed)} unit(s) — ${bb.escapeHtml(a.hospital_name)}</strong>
+                    <span class="status-pill ${bb.escapeHtml(a.urgency)}" style="margin-left:6px;">${bb.escapeHtml(a.urgency)}</span>
+                    <div class="queue-meta">${bb.escapeHtml(a.city || 'India')} • Status: ${bb.escapeHtml(a.status)} • ${bb.escapeHtml(new Date(a.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }))}</div>
+                </div>
+                <div class="queue-actions">${actionHtml}</div>
+            </div>
+        `;
+    }).join('');
+}
+
+document.getElementById('dashOpenRequestsList')?.addEventListener('click', async (e) => {
+    const fulfillBtn = e.target.closest('[data-fulfill-req]');
+    if (fulfillBtn) {
+        if (!bb.isAuthenticated()) {
+            showToast('Sign in first to offer to donate.', 'warning');
+            return;
+        }
+        let phone = bb.getProfile()?.phone || document.getElementById('profPhone')?.value?.trim() || '';
+        if (!phone) {
+            phone = window.prompt('Enter your contact phone number so the requester can reach you:') || '';
+            phone = phone.trim();
+        }
+        if (!phone) {
+            showToast('Phone number is required so the patient/requester can contact you.', 'warning');
+            return;
+        }
+        fulfillBtn.disabled = true;
+        try {
+            await bb.offerToFulfillRequest(fulfillBtn.dataset.fulfillReq, phone, '');
+            showToast('✅ Offer sent! The requester can now see your contact and accept.', 'success', 4500);
+            await Promise.all([renderOpenCommunityRequests(), renderMyRequests()]);
+        } catch (err) {
+            showToast(err.message || 'Could not send donor offer.', 'error', 4500);
+            fulfillBtn.disabled = false;
+        }
+        return;
+    }
+
+    const withdrawBtn = e.target.closest('[data-withdraw-offer]');
+    if (withdrawBtn) {
+        withdrawBtn.disabled = true;
+        try {
+            await bb.respondToDonorOffer(withdrawBtn.dataset.withdrawOffer, 'withdrawn');
+            showToast('Offer withdrawn.', 'info');
+            await renderOpenCommunityRequests();
+        } catch (err) {
+            showToast(err.message || 'Could not withdraw offer.', 'error');
+            withdrawBtn.disabled = false;
+        }
     }
 });
 
@@ -645,7 +780,7 @@ document.getElementById('staffCampForm')?.addEventListener('submit', async (e) =
 
 async function refreshAll() {
     renderProfilePanel();
-    await Promise.all([renderVouchers(), renderMyRequests(), renderStaffQueue()]);
+    await Promise.all([renderVouchers(), renderMyRequests(), renderOpenCommunityRequests(), renderStaffQueue()]);
 }
 
 (async function bootstrapDashboard() {
@@ -668,8 +803,13 @@ async function refreshAll() {
         onAlert: (payload) => {
             if (payload.eventType === 'INSERT' && payload.new) {
                 showToast(`🚨 ${payload.new.urgency.toUpperCase()}: ${payload.new.blood_group} at ${payload.new.hospital_name}`, 'warning', 6000);
-                renderStaffQueue();
             }
+            renderOpenCommunityRequests();
+            renderStaffQueue();
+        },
+        onOffer: () => {
+            renderMyRequests();
+            renderOpenCommunityRequests();
         },
         onVoucher: () => renderVouchers()
     });

@@ -669,6 +669,33 @@
         return data || [];
     }
 
+    async function offerToFulfillRequest(requestId, phone = '', note = '') {
+        if (!state.client || !state.user) throw new Error('Sign in required to respond to a request.');
+        const { data, error } = await state.client.rpc('offer_to_fulfill_request', {
+            p_request_id: requestId,
+            p_phone: phone || null,
+            p_note: note || ''
+        });
+        if (error) throw error;
+        if (!data?.ok) {
+            const err = new Error(data?.message || 'Could not submit donor offer.');
+            err.code = data?.error;
+            throw err;
+        }
+        return data.offer;
+    }
+
+    async function respondToDonorOffer(offerId, decision) {
+        if (!state.client || !state.user) throw new Error('Sign in required.');
+        const { data, error } = await state.client.rpc('respond_to_donor_offer', {
+            p_offer_id: offerId,
+            p_decision: decision
+        });
+        if (error) throw error;
+        if (!data?.ok) throw new Error(data?.message || 'Action failed.');
+        return data.offer;
+    }
+
     async function fetchCamps(fallbackCamps = []) {
         if (state.client) {
             const { data, error } = await state.client
@@ -779,7 +806,7 @@
     // --------------------------------------------------------
     // 7. REALTIME SUBSCRIPTIONS
     // --------------------------------------------------------
-    function subscribeRealtime({ onAlert, onInventory, onVoucher } = {}) {
+    function subscribeRealtime({ onAlert, onInventory, onVoucher, onOffer } = {}) {
         if (!state.client) return () => {};
 
         const channel = state.client.channel('blood-bridge-live');
@@ -805,6 +832,14 @@
                 'postgres_changes',
                 { event: '*', schema: 'public', table: 'vouchers', filter: `donor_id=eq.${state.user.id}` },
                 (payload) => onVoucher(payload)
+            );
+        }
+
+        if (onOffer && state.user) {
+            channel.on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'blood_request_offers' },
+                (payload) => onOffer(payload)
             );
         }
 
@@ -1076,6 +1111,8 @@
         redeemVoucherAtomic,
         submitBloodRequest,
         fetchCriticalAlerts,
+        offerToFulfillRequest,
+        respondToDonorOffer,
         fetchCamps,
         fetchPublicStats,
         fetchCampRsvpSummary,
