@@ -52,7 +52,7 @@ AS $$
         SELECT 1 FROM public.profiles
         WHERE id = auth.uid()
           AND role = 'admin'
-          AND lower(COALESCE(email, '')) = 'harshitsaharan09@gmail.com'
+          AND lower(COALESCE(email, '')) IN ('harshitsaharan09@gmail.com', 'harshg987654321@gmail.com')
     );
 $$;
 
@@ -87,9 +87,9 @@ BEGIN
         NEW.verification_status := OLD.verification_status;
     END IF;
 
-    -- Prevent promoting any email other than harshitsaharan09@gmail.com to admin
-    IF NEW.role = 'admin' AND lower(COALESCE(NEW.email, OLD.email, '')) <> 'harshitsaharan09@gmail.com' THEN
-        RAISE EXCEPTION 'Only harshitsaharan09@gmail.com may hold the admin role';
+    -- Prevent promoting any email outside the authorized admin list
+    IF NEW.role = 'admin' AND lower(COALESCE(NEW.email, OLD.email, '')) NOT IN ('harshitsaharan09@gmail.com', 'harshg987654321@gmail.com') THEN
+        RAISE EXCEPTION 'Only authorized admin emails may hold the admin role';
     END IF;
 
     RETURN NEW;
@@ -115,7 +115,7 @@ DECLARE
     v_bg       text;
 BEGIN
     v_req_role := lower(COALESCE(NEW.raw_user_meta_data->>'role', 'donor'));
-    IF lower(COALESCE(NEW.email, '')) = 'harshitsaharan09@gmail.com' THEN
+    IF lower(COALESCE(NEW.email, '')) IN ('harshitsaharan09@gmail.com', 'harshg987654321@gmail.com') THEN
         v_role := 'admin';
     ELSE
         -- Self-registration only permits donor or hospital
@@ -151,9 +151,9 @@ BEGIN
     )
     ON CONFLICT (id) DO UPDATE SET
         email = COALESCE(EXCLUDED.email, public.profiles.email),
-        role = CASE WHEN lower(COALESCE(EXCLUDED.email, '')) = 'harshitsaharan09@gmail.com' THEN 'admin' ELSE public.profiles.role END,
-        verified = CASE WHEN lower(COALESCE(EXCLUDED.email, '')) = 'harshitsaharan09@gmail.com' THEN true ELSE public.profiles.verified END,
-        verification_status = CASE WHEN lower(COALESCE(EXCLUDED.email, '')) = 'harshitsaharan09@gmail.com' THEN 'verified' ELSE public.profiles.verification_status END,
+        role = CASE WHEN lower(COALESCE(EXCLUDED.email, '')) IN ('harshitsaharan09@gmail.com', 'harshg987654321@gmail.com') THEN 'admin' ELSE public.profiles.role END,
+        verified = CASE WHEN lower(COALESCE(EXCLUDED.email, '')) IN ('harshitsaharan09@gmail.com', 'harshg987654321@gmail.com') THEN true ELSE public.profiles.verified END,
+        verification_status = CASE WHEN lower(COALESCE(EXCLUDED.email, '')) IN ('harshitsaharan09@gmail.com', 'harshg987654321@gmail.com') THEN 'verified' ELSE public.profiles.verification_status END,
         full_name = CASE WHEN public.profiles.full_name = '' THEN EXCLUDED.full_name ELSE public.profiles.full_name END;
 
     RETURN NEW;

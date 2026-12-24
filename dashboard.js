@@ -79,7 +79,8 @@ function renderProfilePanel() {
 
     const dashAdminBtn = document.getElementById('dashAdminBtn');
     if (dashAdminBtn) {
-        const isMainAdmin = profile?.role === 'admin' && String(user?.email || '').toLowerCase() === 'harshitsaharan09@gmail.com';
+        const allowedAdmins = new Set(['harshitsaharan09@gmail.com', 'harshg987654321@gmail.com']);
+        const isMainAdmin = profile?.role === 'admin' && allowedAdmins.has(String(user?.email || '').trim().toLowerCase());
         dashAdminBtn.style.display = isMainAdmin ? 'inline-flex' : 'none';
     }
 

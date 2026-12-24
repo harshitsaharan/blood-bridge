@@ -7,7 +7,7 @@
 const bb = window.BloodBridgeService;
 bb.registerServiceWorkerSafe();
 
-const ADMIN_EMAIL = 'harshitsaharan09@gmail.com';
+const ADMIN_EMAILS = new Set(['harshitsaharan09@gmail.com', 'harshg987654321@gmail.com']);
 const ALLOWED_REDIRECTS = new Set(['index.html', 'dashboard.html', 'camps.html', 'admin.html']);
 
 function isAuthorizedAdminSession() {
@@ -15,7 +15,7 @@ function isAuthorizedAdminSession() {
     const profile = bb.getProfile();
     return Boolean(
         user &&
-        String(user.email || '').toLowerCase() === ADMIN_EMAIL &&
+        ADMIN_EMAILS.has(String(user.email || '').toLowerCase()) &&
         profile?.role === 'admin'
     );
 }
@@ -321,8 +321,8 @@ document.getElementById('adminLoginForm')?.addEventListener('submit', async (e) 
     const pw = document.getElementById('adminLoginPassword').value;
     const btn = document.getElementById('adminLoginSubmitBtn');
 
-    if (email !== ADMIN_EMAIL) {
-        showToast(`❌ Restricted: only ${ADMIN_EMAIL} can sign in as Admin.`, 'error', 5000);
+    if (!ADMIN_EMAILS.has(email)) {
+        showToast('❌ Restricted: this email is not authorized for Admin Login.', 'error', 5000);
         return;
     }
     if (!pw) {
@@ -367,7 +367,7 @@ document.getElementById('adminLoginForm')?.addEventListener('submit', async (e) 
                 await bb.signOut();
                 renderAuthView();
                 switchAuthTab('admin');
-                showToast(`❌ Access denied: only ${ADMIN_EMAIL} can log in as Admin.`, 'error', 5500);
+                showToast('❌ Access denied: this email is not authorized for Admin Login.', 'error', 5500);
                 return;
             }
             playLoginAnimationAndRedirect('admin.html', 'Admin verified! Opening Blood Bridge Control Panel…');

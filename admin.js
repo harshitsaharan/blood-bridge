@@ -59,7 +59,14 @@ let cachedVouchers = [];
 let cachedCamps = [];
 let cachedRsvpCounts = new Map();
 
-const ADMIN_EMAIL = 'harshitsaharan09@gmail.com';
+const ADMIN_EMAILS = new Set([
+    'harshitsaharan09@gmail.com',
+    'harshg987654321@gmail.com'
+]);
+
+function isAllowedAdminEmail(email) {
+    return ADMIN_EMAILS.has(String(email || '').trim().toLowerCase());
+}
 
 function updateAccessGate() {
     const user = bb.getUser();
@@ -73,6 +80,7 @@ function updateAccessGate() {
     const promoteHelp = document.getElementById('adminPromoteHelp');
     const promoteSql = document.getElementById('adminPromoteSql');
     const workspace = document.getElementById('adminWorkspace');
+    const userEmail = String(user?.email || '').trim().toLowerCase();
 
     if (authLabel) authLabel.textContent = user ? 'Sign Out' : 'Sign In';
 
@@ -81,7 +89,7 @@ function updateAccessGate() {
         if (workspace) workspace.style.display = 'none';
         if (gateTitle) gateTitle.textContent = '🔐 Admin Sign In Required';
         if (gateBadge) { gateBadge.textContent = 'SIGNED OUT'; gateBadge.className = 'status-pill pending'; }
-        if (gateDesc) gateDesc.textContent = `Restricted to authorized admin account (${ADMIN_EMAIL}).`;
+        if (gateDesc) gateDesc.textContent = 'Restricted to authorized admin accounts only.';
         if (promoteHelp) promoteHelp.style.display = 'none';
         if (gateActions) {
             gateActions.innerHTML = `<a href="login.html?redirect=admin.html#admin" class="primary-btn">🛡️ Sign In as Admin</a>`;
@@ -89,7 +97,7 @@ function updateAccessGate() {
         return false;
     }
 
-    const isAllowedAdmin = String(user.email || '').toLowerCase() === ADMIN_EMAIL && profile?.role === 'admin';
+    const isAllowedAdmin = isAllowedAdminEmail(userEmail) && profile?.role === 'admin';
     if (!isAllowedAdmin) {
         if (gateCard) gateCard.style.display = 'block';
         if (workspace) workspace.style.display = 'none';
@@ -98,18 +106,18 @@ function updateAccessGate() {
             gateBadge.textContent = (profile?.role || 'donor').toUpperCase();
             gateBadge.className = 'status-pill rejected';
         }
-        if (String(user.email || '').toLowerCase() !== ADMIN_EMAIL) {
+        if (!isAllowedAdminEmail(userEmail)) {
             if (gateDesc) {
-                gateDesc.textContent = `Signed in as ${user.email || user.id}. Only ${ADMIN_EMAIL} is authorized to access the Admin Panel.`;
+                gateDesc.textContent = `Signed in as ${user.email || user.id}. Only authorized admin emails can access the Admin Panel.`;
             }
             if (promoteHelp) promoteHelp.style.display = 'none';
         } else {
             if (gateDesc) {
-                gateDesc.textContent = `Signed in as ${ADMIN_EMAIL}, but the profile role is currently "${profile?.role || 'donor'}". Run this once in Supabase SQL Editor:`;
+                gateDesc.textContent = `Signed in as ${userEmail}, but the profile role is currently "${profile?.role || 'donor'}". Run this once in Supabase SQL Editor:`;
             }
             if (promoteHelp && promoteSql) {
                 promoteHelp.style.display = 'block';
-                promoteSql.textContent = `UPDATE public.profiles\nSET role = 'admin', verified = true, verification_status = 'verified'\nWHERE lower(email) = '${ADMIN_EMAIL}';`;
+                promoteSql.textContent = `UPDATE public.profiles\nSET role = 'admin', verified = true, verification_status = 'verified'\nWHERE lower(email) = '${userEmail}';`;
             }
         }
         if (gateActions) {
@@ -181,7 +189,7 @@ function renderUsersList() {
                     <select data-user-role="${bb.escapeHtml(u.id)}" style="padding:4px 8px; border-radius:6px; border:1px solid var(--border-color); font-size:12px;">
                         <option value="donor" ${u.role === 'donor' ? 'selected' : ''}>donor</option>
                         <option value="hospital" ${u.role === 'hospital' ? 'selected' : ''}>hospital</option>
-                        ${String(u.email || '').toLowerCase() === ADMIN_EMAIL ? `<option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>` : ''}
+                        ${isAllowedAdminEmail(u.email) ? `<option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>` : ''}
                     </select>
                 </div>
             </div>
